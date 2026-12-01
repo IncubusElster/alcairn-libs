@@ -36,6 +36,20 @@ fn toggle(key: &'static str, enabled: bool, op: Operation) -> Row {
         Action::Apply(op, if enabled { "off" } else { "on" }.into()),
     )
 }
+fn timezone_row() -> Row {
+    let current = file("/etc/timezone");
+    let op = Operation::System("timezone");
+    let Ok(table) = fs::read_to_string("/usr/share/zoneinfo/zone.tab") else {
+        return edit("s.timezone", current, op);
+    };
+    let mut zones: Vec<String> = table.lines().filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split('\t').nth(2)).map(str::to_owned).collect();
+    zones.push("Etc/UTC".into());
+    if !current.is_empty() { zones.push(current.clone()); }
+    zones.sort();
+    zones.dedup();
+    row("s.timezone", current, Action::Select(op, zones))
+}
 fn on_ntp() -> bool {
     ["chronyd", "ntpd"].iter().any(|s| {
         Path::new("/etc/runlevels/default").join(s).exists()
@@ -158,7 +172,7 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
         Page::Clock => {
             let ntp = on_ntp();
             vec![
-                edit("s.timezone", file("/etc/timezone"), O::System("timezone")),
+                timezone_row(),
                 toggle("s.ntp", ntp, O::System("ntp")),
                 row(
                     "s.datetime",

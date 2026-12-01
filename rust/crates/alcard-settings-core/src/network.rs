@@ -1,6 +1,6 @@
 //! NetworkManager owns interfaces, DHCP, secrets and connection persistence.
 use std::{
-    collections::BTreeSet,
+    collections::HashSet,
     io,
     process::{Command, Stdio},
 };
@@ -78,13 +78,29 @@ pub fn scan_fields(iface: &str, columns: &str) -> io::Result<String> {
 }
 
 pub fn scan(iface: &str) -> io::Result<Vec<String>> {
-    Ok(scan_fields(iface, "SSID")?
-        .lines()
-        .flat_map(fields)
-        .filter(|s| valid_ssid(s))
-        .collect::<BTreeSet<_>>()
+    Ok(ranked_networks(&scan_fields(iface, "SSID,SIGNAL")?))
+}
+
+fn ranked_networks(output: &str) -> Vec<String> {
+    let mut networks = Vec::new();
+    for line in output.lines() {
+        let fields = fields(line);
+        let [ssid, strength] = fields.as_slice() else {
+            continue;
+        };
+        if let Ok(signal) = strength.parse::<u8>() {
+            if valid_ssid(ssid) && signal <= 100 {
+                networks.push((std::cmp::Reverse(signal), ssid.clone()));
+            }
+        }
+    }
+    networks.sort_unstable();
+    let mut seen = HashSet::new();
+    networks
         .into_iter()
-        .collect())
+        .map(|(_, ssid)| ssid)
+        .filter(|ssid| seen.insert(ssid.clone()))
+        .collect()
 }
 
 pub fn valid_ssid(s: &str) -> bool {

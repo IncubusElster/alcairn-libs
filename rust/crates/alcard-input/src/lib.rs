@@ -70,8 +70,8 @@ pub fn interpret(key: Key, editing: bool) -> Intent {
             Intent::Soft(4)
         }
         Key::Tab => Intent::FocusNext,
-        Key::Up => Intent::Up,
-        Key::Down => Intent::Down,
+        Key::Up | Key::Text('f' | 'а') => Intent::Up,
+        Key::Down | Key::Text('x' | 'ч') => Intent::Down,
         _ => Intent::Ignore,
     }
 }

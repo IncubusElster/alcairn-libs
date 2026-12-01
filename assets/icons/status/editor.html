@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alcard · Редактор иконок</title>
+<style>
+* { box-sizing:border-box }
+:root { color-scheme:dark; font:15px/1.45 "IBM Plex Mono",ui-monospace,monospace; background:#141817; color:#e4eae6 }
+body { max-width:920px; margin:clamp(18px,5vw,56px) auto; padding:0 18px }
+header,.tools,.actions,.meta { display:flex; align-items:center; flex-wrap:wrap; gap:8px }
+header { justify-content:space-between; margin-bottom:22px }
+h1 { font:600 clamp(22px,4vw,32px)/1.2 "Inter",system-ui,sans-serif; margin:0 }
+h2 { font:500 14px/1.2 inherit; font-size:14px; margin:0 0 12px }
+button { font:inherit; color:inherit; background:#292f2c; border:1px solid #434c47; border-radius:5px; padding:7px 12px; cursor:pointer }
+button:hover { border-color:#91b8a2 } button:focus-visible,canvas:focus-visible { outline:2px solid #9ce9bb; outline-offset:2px }
+button[aria-pressed=true],#save { background:#a9ecc4; border-color:#a9ecc4; color:#112419 }
+button:disabled { opacity:.4; cursor:default }
+main { display:grid; grid-template-columns:minmax(152px,1fr) minmax(0,3fr); gap:12px }
+aside,article { background:#1d2220; border:1px solid #39413d; border-radius:8px; padding:16px }
+nav { display:grid; gap:4px }
+nav button { border:0; text-align:left; background:transparent; overflow-wrap:anywhere; display:flex; align-items:center; gap:8px; padding:7px }
+nav canvas { width:24px; height:16px; object-fit:contain; image-rendering:pixelated }
+nav button[aria-pressed=true] canvas { filter:brightness(0) }
+.meta { justify-content:space-between; margin-bottom:14px }
+#size,small { color:#a9b7af }
+.stage { display:grid; place-items:center; background:#111513; padding:clamp(8px,2vw,20px); border-radius:6px; margin:12px 0 }
+#grid { width:min(100%,var(--board)); height:auto; touch-action:none; image-rendering:pixelated; cursor:crosshair }
+.preview { display:flex; align-items:center; gap:14px; margin:14px 0 }
+#preview { image-rendering:pixelated; background:#101512 }
+footer { margin-top:12px; min-height:24px; color:#b6c8bd }
+@media(max-width:610px){ main{grid-template-columns:1fr} nav{grid-template-columns:repeat(3,minmax(0,1fr))} nav button{font-size:12px;padding:5px} nav canvas{display:none} }
+</style>
+<header><h1>Редактор статусных иконок</h1><div class="actions">
+<button id="folder" hidden>Открыть папку</button><button id="open">Открыть PNG</button>
+<input id="file" type="file" accept="image/png" hidden></div></header>
+<main><aside><h2>Иконки</h2><nav aria-label="Иконки статусбара"></nav></aside>
+<article><div class="meta"><strong id="name"></strong><small id="size"></small></div>
+<div class="tools"><button id="pen" aria-pressed="true">Карандаш</button><button id="eraser" aria-pressed="false">Ластик</button><button id="undo" disabled>Отменить штрих</button></div>
+<div class="stage"><canvas id="grid" aria-label="Пиксельная сетка"></canvas></div>
+<div class="preview"><small>В натуральную величину</small><canvas id="preview"></canvas></div>
+<div class="actions"><button id="save">Скачать PNG</button></div></article></main>
+<footer role="status"></footer>
+<script>
+'use strict';
+// Embedded originals let file:// work without granting access to neighbouring files.
+const originals = {
+  "bell.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWElEQVR4nMWSUQoAIAhDM7r/lddPQdjUQKRBEIpPmQqAllFPVT8AsJ6pEQAkmsAD6M4UZgFACljM9IB1oxMwgGfalStfYz3g3AKMv9bOiQaER8P0/5TTJk6YSQ8mwDu8ZgAAAABJRU5ErkJggg==",
+  "ethernet.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAUUlEQVR4nGP8//8/AyWAiSLd1DCABUqT7Q8WqGZGJDFkPi42XO3AhwE2AxiJYNPWBfQ1gAWHOK50gREOpCYkdHWMLLhCF5tibIpoFgY4bUQHAPkrDStFAZ5QAAAAAElFTkSuQmCC",
+  "network-offline.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAa0lEQVR4nKWS2w4AMQREafz/L9uX3abB6Gx4EsxxadXdZWJrpB4A9tgWA38h9joaEgp8ibXsCpVYhLxBu54VsdQFxK4TwLEZACVGAFosxQ2+Z3NwvAStPlJ39ZhTOzpGeiquiAuIabNGTEEf9foZKFbw4PsAAAAASUVORK5CYII=",
+  "wifi-1.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAJ0lEQVR4nGP8//8/AyWAiSLdowaMGjB8DGDBI4ecyxgHxAU4bUUGAAzKBCIo8ROBAAAAAElFTkSuQmCC",
+  "wifi-2.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAPElEQVR4nGP8//8/AyWAiSLdowaMFAMIpjJ8BvxnYGBgJGQIPgMY0WiSDSAKsOCRQ3Y6TlfQ1AV4/Q4DAH9DByIUsvKgAAAAAElFTkSuQmCC",
+  "wifi-3.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAWUlEQVR4nGP8//8/AyWAiSLdowYQZcB/KMYJWHBoYmBgYGCEYnQxvAb8x6YIhxgDAxYvoCskmMrwhQHMNXgNwWcAIxpNsgFEAWyxAAPITic6EKnqArx+hwEAp2YMJ3rX4AMAAAAASUVORK5CYII=",
+  "wifi-4.png": "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAcUlEQVR4nK2SUQ7AIAhDy+L9r8x+NmKqBRbHj1FL8yA1d8dJXUfdAIZ4V1iWGfgkWoQbDTCNsHwUBEE4nkvVuDMJgqzZk30Ewa4JtAs5IhuocSQl54CFZcqyIL00qUlmYHR+NmiVijIIvb3EXwla6bwBNvUSMBZPBYIAAAAASUVORK5CYII=",
+  "battery-frame.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAQCAYAAAAMJL+VAAAAQ0lEQVR4nGP8//8/Ay0BE01Np4cFLFCaFuHECLPgP4xDRQB3MN2CiBbgP8OwSEVDOg4YGYZyRoPnKxYaZDIUMPRTEQArMAgpGLDMawAAAABJRU5ErkJggg==",
+  "battery-charging.png": "iVBORw0KGgoAAAANSUhEUgAAABgAAAAQCAYAAAAMJL+VAAAAUElEQVR4nO2TMQoAIAwDU/H/X66ruNgLFBy8WXNVY2SmOhnGHjQRFaSk6BRgiABPTwRWOBHYTLD2bE/pRFXBHoau66kW6f+DW7iF0yJE+xssAvgMIwu4tPQAAAAASUVORK5CYII="
+};
+const $ = id => document.getElementById(id);
+const grid = $('grid'), preview = $('preview'), nav = document.querySelector('nav');
+const status = message => { document.querySelector('footer').textContent = message };
+const docs = new Map();
+const cell = 20;
+let active, directory, stroke, erase = false;
+function dimensions(name) { return [name.startsWith('battery-') ? 24 : 16, 16] }
+async function decode(name, url) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();
+  const [w,h] = dimensions(name);
+  if (image.width !== w || image.height !== h) throw Error('Для ' + name + ' нужен размер ' + w + '×' + h);
+  const canvas = document.createElement('canvas');
+  canvas.width=w; canvas.height=h;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(image,0,0);
+  const rgba=ctx.getImageData(0,0,w,h).data;
+  return Uint8Array.from({length:w*h}, (_,i)=>rgba[i*4+3]);
+}
+async function fromFile(name,file) {
+  const url=URL.createObjectURL(file);
+  try { return await decode(name,url) } finally { URL.revokeObjectURL(url) }
+}
+function paintMask(canvas, doc) {
+  const [w,h]=dimensions(doc.name);
+  canvas.width=w; canvas.height=h;
+  const ctx=canvas.getContext('2d'), data=ctx.createImageData(w,h);
+  for(let i=0;i<doc.alpha.length;i++) data.data.set([255,255,255,doc.alpha[i]],4*i);
+  ctx.putImageData(data,0,0);
+}
+function draw() {
+  const d=active, [w,h]=dimensions(d.name);
+  $('name').textContent=d.name; $('size').textContent=w+' × '+h+' px';
+  $('undo').disabled=!d.history.length;
+  grid.width=w*cell; grid.height=h*cell; grid.style.setProperty('--board',grid.width+'px');
+  const ctx=grid.getContext('2d');
+  for(let y=0;y<h;y++) for(let x=0;x<w;x++) {
+    ctx.fillStyle=(x+y)%2 ? '#28332d' : '#303d35';
+    ctx.fillRect(x*cell,y*cell,cell,cell);
+    ctx.fillStyle='rgba(255,255,255,'+d.alpha[y*w+x]/255+')';
+    ctx.fillRect(x*cell,y*cell,cell-1,cell-1);
+  }
+  paintMask(preview,d); paintMask(d.thumb,d);
+  for(const item of docs.values()) {
+    item.button.setAttribute('aria-pressed',String(item===d));
+    item.label.textContent=item.name.slice(0,-4)+(item.dirty?' *':'');
+  }
+}
+function select(doc) { stroke=null; active=doc; draw() }
+function setTool(value) {
+  erase=value; $('pen').setAttribute('aria-pressed',String(!value)); $('eraser').setAttribute('aria-pressed',String(value));
+}
+$('pen').onclick=()=>setTool(false); $('eraser').onclick=()=>setTool(true);
+function point(e) {
+  const r=grid.getBoundingClientRect(), [w,h]=dimensions(active.name);
+  return [Math.floor((e.clientX-r.left)*w/r.width),Math.floor((e.clientY-r.top)*h/r.height)];
+}
+function segment(e) {
+  if(!stroke || stroke.id!==e.pointerId) return;
+  const [w,h]=dimensions(active.name), [x,y]=point(e);
+  if(x<0||y<0||x>=w||y>=h){stroke.last=null;return}
+  const [a,b]=stroke.last||[x,y], steps=Math.max(1,Math.abs(x-a),Math.abs(y-b));
+  for(let i=0;i<=steps;i++) {
+    const index=Math.round(b+(y-b)*i/steps)*w+Math.round(a+(x-a)*i/steps);
+    if(active.alpha[index]===stroke.value) continue;
+    if(!stroke.changed) {
+      active.history.push(active.alpha.slice()); if(active.history.length>64) active.history.shift();
+      stroke.changed=true;
+    }
+    active.alpha[index]=stroke.value; active.dirty=true;
+  }
+  stroke.last=[x,y]; draw();
+}
+grid.onpointerdown=e=>{
+  if(!active || stroke || ![0,2].includes(e.button)) return;
+  grid.setPointerCapture(e.pointerId);
+  stroke={id:e.pointerId,value:e.button===2||erase?0:255};
+  segment(e);
+};
+grid.onpointermove=segment;
+grid.onpointerup=e=>{if(stroke?.id===e.pointerId){segment(e);stroke=null}};
+grid.onlostpointercapture=grid.onpointercancel=()=>{stroke=null};
+grid.oncontextmenu=e=>e.preventDefault();
+$('undo').onclick=()=>{if(active?.history.length){active.alpha=active.history.pop();active.dirty=true;draw()}};
+document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'){e.preventDefault();$('undo').click()}});
+window.onbeforeunload=e=>{if([...docs.values()].some(d=>d.dirty)){e.preventDefault();e.returnValue=''}};
+$('open').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const file=e.target.files[0]; e.target.value=''; if(!file)return;
+  try {
+    const d=docs.get(file.name);
+    if(!d) throw Error('Выбери PNG с именем одного из девяти значков.');
+    const alpha=await fromFile(file.name,file);
+    if(d.dirty&&!confirm('Заменить несохранённые правки '+file.name+'?'))return;
+    d.alpha=alpha; d.history=[]; d.dirty=Boolean(directory); select(d); status('Открыт '+file.name);
+  } catch(err){status(err.message)}
+};
+$('folder').onclick=async()=>{
+  try {
+    const handle=await window.showDirectoryPicker({mode:'readwrite'});
+    const loaded=new Map();
+    for(const [name] of docs) {
+      const file=await (await handle.getFileHandle(name)).getFile();
+      loaded.set(name,await fromFile(name,file));
+    }
+    if([...docs.values()].some(d=>d.dirty)&&!confirm('Загрузить иконки из папки вместо текущих правок?'))return;
+    for(const [name,alpha] of loaded) {
+      const d=docs.get(name); d.alpha=alpha; d.dirty=false; d.history=[]; paintMask(d.thumb,d);
+    }
+    directory=handle; $('save').textContent='Сохранить PNG'; draw(); status('Папка открыта: '+handle.name);
+  } catch(err){if(err.name!=='AbortError')status('Не удалось открыть папку с девятью PNG: '+err.message)}
+};
+$('save').onclick=async()=>{
+  const d=active, saved=d.alpha.slice(), dest=directory, canvas=document.createElement('canvas');
+  paintMask(canvas,d);
+  try {
+    const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    if(!blob)throw Error('Не удалось создать PNG');
+    if(dest){
+      const file=await dest.getFileHandle(d.name);
+      const writer=await file.createWritable(); await writer.write(blob); await writer.close();
+    }else{
+      const url=URL.createObjectURL(blob), link=document.createElement('a');
+      link.href=url; link.download=d.name; link.click(); setTimeout(()=>URL.revokeObjectURL(url),60000);
+    }
+    if(d.alpha.every((v,i)=>v===saved[i]))d.dirty=false;
+    draw(); status(dest?'Сохранено: '+d.name:'Передано в загрузки: '+d.name);
+  } catch(err){status(err.message)}
+};
+async function init() {
+  for(const [name,encoded] of Object.entries(originals)){
+    const source=location.protocol==='file:'?'data:image/png;base64,'+encoded:'./'+name;
+    const alpha=await decode(name,source);
+    const button=document.createElement('button'),thumb=document.createElement('canvas'),label=document.createElement('span');
+    const doc={name,alpha,button,thumb,label,history:[],dirty:false};
+    button.append(thumb,label); nav.append(button); docs.set(name,doc); paintMask(thumb,doc);
+    button.onclick=()=>select(doc);
+  }
+  select(docs.get('bell.png'));
+  $('folder').hidden=!window.showDirectoryPicker;
+  status(location.protocol==='file:'?'Открыт исходный набор. Чтобы продолжить правку с диска, открой папку или PNG.':'Иконки загружены из каталога редактора.');
+}
+init().catch(err=>status('Ошибка загрузки: '+err.message));
+</script>
+</html>
