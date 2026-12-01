@@ -42,10 +42,16 @@ fn timezone_row() -> Row {
     let Ok(table) = fs::read_to_string("/usr/share/zoneinfo/zone.tab") else {
         return edit("s.timezone", current, op);
     };
-    let mut zones: Vec<String> = table.lines().filter(|line| !line.starts_with('#'))
-        .filter_map(|line| line.split('\t').nth(2)).map(str::to_owned).collect();
+    let mut zones: Vec<String> = table
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split('\t').nth(2))
+        .map(str::to_owned)
+        .collect();
     zones.push("Etc/UTC".into());
-    if !current.is_empty() { zones.push(current.clone()); }
+    if !current.is_empty() {
+        zones.push(current.clone());
+    }
     zones.sort();
     zones.dedup();
     row("s.timezone", current, Action::Select(op, zones))

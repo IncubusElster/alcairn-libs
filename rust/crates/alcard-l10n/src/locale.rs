@@ -37,6 +37,18 @@ impl Locale {
         }
     }
 
+    /// Resolve a POSIX locale or language tag to an available UI translation.
+    pub fn from_tag(value: &str) -> Self {
+        let language = value.split(['_', '-', '.', '@']).next().unwrap_or_default();
+        if language.eq_ignore_ascii_case("ru") {
+            Self::Ru
+        } else if language.eq_ignore_ascii_case("es") {
+            Self::Es
+        } else {
+            Self::En
+        }
+    }
+
     /// Automatic UI language; explicit CLI and system settings are resolved first.
     pub fn detect() -> Self {
         let values = ["LC_ALL", "LC_MESSAGES", "LANG"].map(|key| std::env::var(key).ok());
@@ -59,14 +71,7 @@ fn environment_locale(values: [Option<&str>; 3]) -> Locale {
         .flatten()
         .find(|value| !value.is_empty())
         .unwrap_or_default();
-    let prefix = value.get(..2).unwrap_or_default();
-    if prefix.eq_ignore_ascii_case("ru") {
-        Locale::Ru
-    } else if prefix.eq_ignore_ascii_case("es") {
-        Locale::Es
-    } else {
-        Locale::En
-    }
+    Locale::from_tag(value)
 }
 
 #[cfg(test)]

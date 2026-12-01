@@ -445,3 +445,19 @@ fn settings_edits_merge_and_invalid_edits_leave_the_previous_file_intact() {
         .is_err());
     assert_eq!(fs::read_to_string(source.path().unwrap()).unwrap(), saved);
 }
+
+#[test]
+fn system_profile_handles_regions_and_selects_english_for_unsupported_languages() {
+    for (tag, expected) in [
+        ("es_UY.UTF-8", "es"),
+        ("ru", "ru"),
+        ("fr_FR.UTF-8", "en"),
+        ("C", "en"),
+    ] {
+        assert_eq!(
+            profile_language(&format!("export LANG='{tag}'\n")),
+            Some(expected)
+        );
+    }
+    assert_eq!(profile_language("# no system setting"), None);
+}

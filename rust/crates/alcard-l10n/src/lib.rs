@@ -22,6 +22,7 @@ fn catalog(locale: Locale) -> &'static Catalog {
 pub fn tr(locale: Locale, key: &str) -> &'static str {
     catalog(locale)
         .get(key)
+        .or_else(|| catalog(Locale::En).get(key))
         .map(String::as_str)
         .unwrap_or_else(|| panic!("missing localization key {key} in {}", locale.code()))
 }

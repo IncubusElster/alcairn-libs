@@ -26,11 +26,8 @@ fn automatic_language_normalizes_case_and_does_not_skip_unknown_overrides() {
         environment_locale([Some("RU_ru.UTF-8"), None, None]),
         Locale::Ru
     );
-    assert_eq!(
-        environment_locale([None, Some("ES_uy.UTF-8"), None]),
-        Locale::Es
-    );
-    for value in ["C", "POSIX", "de_DE.UTF-8", "я"] {
+    assert_eq!(environment_locale([None, Some("es-419"), None]), Locale::Es);
+    for value in ["C", "POSIX", "de_DE.UTF-8", "rue_UA", "est", "я"] {
         assert_eq!(
             environment_locale([Some(value), Some("ru_RU.UTF-8"), Some("es_ES.UTF-8")]),
             Locale::En

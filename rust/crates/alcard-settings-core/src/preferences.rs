@@ -534,10 +534,14 @@ impl ConfigSource {
 
 pub fn system_language() -> Option<&'static str> {
     let profile = std::fs::read_to_string("/etc/profile.d/alcard-locale.sh").ok()?;
-    match profile.trim() {
-        "export LANG='ru_RU.UTF-8'" => Some("ru"),
-        "export LANG='es_ES.UTF-8'" => Some("es"),
-        "export LANG='en_US.UTF-8'" => Some("en"),
-        _ => None,
-    }
+    profile_language(&profile)
+}
+
+fn profile_language(profile: &str) -> Option<&'static str> {
+    // Read the assignment produced by setupd as data, including regional variants.
+    let tag = profile
+        .trim()
+        .strip_prefix("export LANG='")?
+        .strip_suffix('\'')?;
+    Some(alcard_l10n::Locale::from_tag(tag).code())
 }
