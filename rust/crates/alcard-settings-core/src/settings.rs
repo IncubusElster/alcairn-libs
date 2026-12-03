@@ -1,5 +1,7 @@
 //! Shared settings page/action model and frontend-independent operations.
 mod atomic;
+mod flatpak;
+pub use flatpak::InstalledRef;
 mod inventory;
 pub use atomic::UpdateAction;
 mod operation;
@@ -17,6 +19,9 @@ pub enum Page {
     Home,
     System,
     Updates,
+    Flatpaks,
+    FlatpakApp(Vec<InstalledRef>),
+    FlatpakPermissions(InstalledRef, bool),
     Language,
     Layouts,
     Clock,
@@ -36,6 +41,10 @@ impl Page {
         match self {
             Self::Home => "app.settings",
             Self::Updates => "s.os_updates",
+            Self::Flatpaks => "s.flatpaks",
+            Self::FlatpakApp(_) => "s.flatpak_app",
+            Self::FlatpakPermissions(_, false) => "s.declared",
+            Self::FlatpakPermissions(_, true) => "s.effective",
             Self::System => "s.system",
             Self::Language => "s.language",
             Self::Layouts => "s.layouts",

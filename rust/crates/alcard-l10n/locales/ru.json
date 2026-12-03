@@ -226,5 +226,20 @@
   "s.os_current": "Обновлений нет",
   "s.os_ready": "Готово к перезагрузке",
   "s.os_downloading": "Загрузка",
-  "s.os_preparing": "Подготовка развёртывания"
+  "s.os_preparing": "Подготовка развёртывания",
+  "s.flatpaks": "Приложения Flatpak",
+  "s.flatpak_app": "Приложение",
+  "s.declared": "Заявленные разрешения",
+  "s.effective": "Действующие разрешения",
+  "s.installation": "Установка",
+  "s.no_flatpaks": "Нет установленных приложений Flatpak",
+  "s.no_permissions": "Нет явных разрешений",
+  "s.fp_shared": "Общие ресурсы",
+  "s.fp_sockets": "Сокет",
+  "s.fp_devices": "Устройство",
+  "s.fp_features": "Возможность",
+  "s.fp_files": "Файлы",
+  "s.fp_persist": "Хранение",
+  "s.fp_session_bus": "Шина сеанса",
+  "s.fp_system_bus": "Системная шина"
 }

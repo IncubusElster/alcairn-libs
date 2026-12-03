@@ -226,5 +226,20 @@
   "s.os_current": "Sistema actualizado",
   "s.os_ready": "Listo para reiniciar",
   "s.os_downloading": "Descargando",
-  "s.os_preparing": "Preparando despliegue"
+  "s.os_preparing": "Preparando despliegue",
+  "s.flatpaks": "Apps Flatpak",
+  "s.flatpak_app": "Aplicación",
+  "s.declared": "Permisos declarados",
+  "s.effective": "Permisos efectivos",
+  "s.installation": "Instalación",
+  "s.no_flatpaks": "Sin aplicaciones Flatpak instaladas",
+  "s.no_permissions": "Sin permisos explícitos",
+  "s.fp_shared": "Compartido",
+  "s.fp_sockets": "Socket",
+  "s.fp_devices": "Dispositivo",
+  "s.fp_features": "Función",
+  "s.fp_files": "Archivos",
+  "s.fp_persist": "Persistencia",
+  "s.fp_session_bus": "Bus de sesión",
+  "s.fp_system_bus": "Bus del sistema"
 }

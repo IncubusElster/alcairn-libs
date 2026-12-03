@@ -102,6 +102,11 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
         .map(open)
         .collect(),
         Page::Updates => super::atomic::rows()?,
+        Page::Flatpaks => super::flatpak::apps()?,
+        Page::FlatpakApp(installs) => super::flatpak::details(installs),
+        Page::FlatpakPermissions(install, effective) => {
+            super::flatpak::permissions(install, *effective)?
+        }
         Page::System => {
             let mut rows = vec![
                 edit(
@@ -127,6 +132,9 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
             ];
             if Path::new("/run/ostree-booted").exists() {
                 rows.push(open(Page::Updates));
+            }
+            if Path::new(super::flatpak::CLIENT).is_file() {
+                rows.push(open(Page::Flatpaks));
             }
             rows
         }

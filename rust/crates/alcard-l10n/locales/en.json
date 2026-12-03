@@ -226,5 +226,20 @@
   "s.os_current": "System is up to date",
   "s.os_ready": "Ready for next boot",
   "s.os_downloading": "Downloading",
-  "s.os_preparing": "Preparing deployment"
+  "s.os_preparing": "Preparing deployment",
+  "s.flatpaks": "Flatpak apps",
+  "s.flatpak_app": "Application",
+  "s.declared": "Declared permissions",
+  "s.effective": "Effective permissions",
+  "s.installation": "Installation",
+  "s.no_flatpaks": "No Flatpak apps installed",
+  "s.no_permissions": "No explicit permissions",
+  "s.fp_shared": "Shared",
+  "s.fp_sockets": "Socket",
+  "s.fp_devices": "Device",
+  "s.fp_features": "Feature",
+  "s.fp_files": "Files",
+  "s.fp_persist": "Persist",
+  "s.fp_session_bus": "Session bus",
+  "s.fp_system_bus": "System bus"
 }
