@@ -213,5 +213,18 @@
   "s.btpin": "Introduzca el PIN del dispositivo",
   "s.btshow": "Introduzca este código en el dispositivo",
   "s.cancelled": "Cancelado",
-  "s.cancel_nav": "Esc / 8 Cancelar"
+  "s.cancel_nav": "Esc / 8 Cancelar",
+  "s.os_updates": "Actualizaciones del SO",
+  "s.os_check": "Buscar actualizaciones",
+  "s.os_booted": "En uso",
+  "s.os_next": "Próximo arranque",
+  "s.os_busy": "En curso",
+  "s.os_available": "Disponible",
+  "s.os_later": "Instalar y reiniciar después",
+  "s.os_reboot": "Instalar y reiniciar",
+  "s.os_checked": "Búsqueda completada",
+  "s.os_current": "Sistema actualizado",
+  "s.os_ready": "Listo para reiniciar",
+  "s.os_downloading": "Descargando",
+  "s.os_preparing": "Preparando despliegue"
 }

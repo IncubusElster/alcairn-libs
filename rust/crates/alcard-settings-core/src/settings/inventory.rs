@@ -10,7 +10,7 @@ use crate::{
 };
 use std::{fs, io, path::Path};
 
-fn row(key: &'static str, value: impl ToString, action: Action) -> Row {
+pub(super) fn row(key: &'static str, value: impl ToString, action: Action) -> Row {
     Row {
         key,
         value: value.to_string(),
@@ -20,7 +20,7 @@ fn row(key: &'static str, value: impl ToString, action: Action) -> Row {
 fn open(page: Page) -> Row {
     row(page.title(), "", Action::Open(page))
 }
-fn read(key: &'static str, value: impl ToString) -> Row {
+pub(super) fn read(key: &'static str, value: impl ToString) -> Row {
     row(key, value, Action::Read)
 }
 fn edit(key: &'static str, value: impl ToString, op: Operation) -> Row {
@@ -101,28 +101,35 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
         .into_iter()
         .map(open)
         .collect(),
-        Page::System => vec![
-            edit(
-                "home.hostname",
-                file("/etc/hostname"),
-                O::System("hostname"),
-            ),
-            read(
-                "s.user",
-                output("/usr/bin/id", &["-un"]).or_else(|_| output("/bin/id", &["-un"]))?,
-            ),
-            read(
-                "home.session",
-                match file(session_file).as_str() {
-                    "alcard-shell" => "Graphics",
-                    "labwc" => "Graphics Minimal",
-                    "console" => "Console",
-                    _ => "—",
-                },
-            ),
-            read("s.alpine", file("/etc/alpine-release")),
-            read("s.kernel", file("/proc/sys/kernel/osrelease")),
-        ],
+        Page::Updates => super::atomic::rows()?,
+        Page::System => {
+            let mut rows = vec![
+                edit(
+                    "home.hostname",
+                    file("/etc/hostname"),
+                    O::System("hostname"),
+                ),
+                read(
+                    "s.user",
+                    output("/usr/bin/id", &["-un"]).or_else(|_| output("/bin/id", &["-un"]))?,
+                ),
+                read(
+                    "home.session",
+                    match file(session_file).as_str() {
+                        "alcard-shell" => "Graphics",
+                        "labwc" => "Graphics Minimal",
+                        "console" => "Console",
+                        _ => "—",
+                    },
+                ),
+                read("s.alpine", file("/etc/alpine-release")),
+                read("s.kernel", file("/proc/sys/kernel/osrelease")),
+            ];
+            if Path::new("/run/ostree-booted").exists() {
+                rows.push(open(Page::Updates));
+            }
+            rows
+        }
         Page::Language => {
             let mut rows = vec![
                 row(

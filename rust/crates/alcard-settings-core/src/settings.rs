@@ -1,5 +1,7 @@
 //! Shared settings page/action model and frontend-independent operations.
+mod atomic;
 mod inventory;
+pub use atomic::UpdateAction;
 mod operation;
 mod services;
 
@@ -14,6 +16,7 @@ const SINK: &str = "@DEFAULT_AUDIO_SINK@";
 pub enum Page {
     Home,
     System,
+    Updates,
     Language,
     Layouts,
     Clock,
@@ -32,6 +35,7 @@ impl Page {
     pub fn title(&self) -> &'static str {
         match self {
             Self::Home => "app.settings",
+            Self::Updates => "s.os_updates",
             Self::System => "s.system",
             Self::Language => "s.language",
             Self::Layouts => "s.layouts",
@@ -51,6 +55,7 @@ impl Page {
 }
 #[derive(Clone, Debug)]
 pub enum Operation {
+    Atomic(UpdateAction),
     System(&'static str),
     Preference(Option<&'static str>, &'static str),
     Radio,

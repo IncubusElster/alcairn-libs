@@ -173,6 +173,14 @@ impl Operation {
                 }
                 output(WP, &["set-default", value])?;
             }
+            Self::Atomic(action) => {
+                action.run(
+                    |_| {},
+                    crate::preferences::system_language()
+                        .and_then(alcard_l10n::Locale::from_code)
+                        .unwrap_or(alcard_l10n::Locale::En),
+                )?;
+            }
             Self::System(_) => return Err(invalid()),
         }
         Ok(())
