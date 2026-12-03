@@ -43,6 +43,7 @@
   "value.unset": "<sin definir>",
   "value.not_set": "sin definir",
   "network.intro": "Estado de red y configuración Wi-Fi.",
+  "network.enable_ssh": "Activar SSH",
   "network.wifi": "Wi-Fi",
   "network.no_connection": "sin conexión",
   "network.skipped": "omitido",

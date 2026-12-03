@@ -39,9 +39,13 @@ fn toggle(key: &'static str, enabled: bool, op: Operation) -> Row {
 fn timezone_row() -> Row {
     let current = file("/etc/timezone");
     let op = Operation::System("timezone");
-    let Ok(table) = fs::read_to_string("/usr/share/zoneinfo/zone.tab") else {
-        return edit("s.timezone", current, op);
-    };
+    match installed_timezones(&current) {
+        Some(zones) => row("s.timezone", current, Action::Select(op, zones)),
+        None => edit("s.timezone", current, op),
+    }
+}
+pub fn installed_timezones(current: &str) -> Option<Vec<String>> {
+    let table = fs::read_to_string("/usr/share/zoneinfo/zone.tab").ok()?;
     let mut zones: Vec<String> = table
         .lines()
         .filter(|line| !line.starts_with('#'))
@@ -50,11 +54,11 @@ fn timezone_row() -> Row {
         .collect();
     zones.push("Etc/UTC".into());
     if !current.is_empty() {
-        zones.push(current.clone());
+        zones.push(current.to_owned());
     }
     zones.sort();
     zones.dedup();
-    row("s.timezone", current, Action::Select(op, zones))
+    Some(zones)
 }
 fn on_ntp() -> bool {
     ["chronyd", "ntpd"].iter().any(|s| {
@@ -77,6 +81,11 @@ fn zero_or_rows(rows: Vec<Row>) -> Vec<Row> {
     }
 }
 pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
+    let session_file = if std::path::Path::new("/usr/lib/alcard/default-session").is_file() {
+        "/usr/lib/alcard/default-session"
+    } else {
+        "/etc/alcard/default-session"
+    };
     use Operation as O;
     Ok(match page {
         Page::Home => [
@@ -104,7 +113,7 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
             ),
             read(
                 "home.session",
-                match file("/etc/alcard/default-session").as_str() {
+                match file(session_file).as_str() {
                     "alcard-shell" => "Graphics",
                     "labwc" => "Graphics Minimal",
                     "console" => "Console",
@@ -128,7 +137,7 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
                 ),
                 read("s.bootlayout", "US"),
             ];
-            if !file("/etc/alcard/default-session").eq("console") {
+            if !file(session_file).eq("console") {
                 rows.push(read(
                     "s.xkb",
                     if layout_list().len() > 1 {

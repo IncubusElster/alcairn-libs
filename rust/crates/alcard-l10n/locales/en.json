@@ -43,6 +43,7 @@
   "value.unset": "<unset>",
   "value.not_set": "not set",
   "network.intro": "Network status and Wi-Fi setup.",
+  "network.enable_ssh": "Enable SSH",
   "network.wifi": "Wi-Fi",
   "network.no_connection": "not connected",
   "network.skipped": "skipped",

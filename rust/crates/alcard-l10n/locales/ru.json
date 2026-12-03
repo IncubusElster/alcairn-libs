@@ -43,6 +43,7 @@
   "value.unset": "<не задано>",
   "value.not_set": "не задан",
   "network.intro": "Подключение к сети и Wi-Fi.",
+  "network.enable_ssh": "Включить SSH",
   "network.wifi": "Wi-Fi",
   "network.no_connection": "не подключено",
   "network.skipped": "пропущено",

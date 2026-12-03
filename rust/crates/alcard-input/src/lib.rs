@@ -53,6 +53,7 @@ pub fn interpret(key: Key, editing: bool) -> Intent {
         return match key {
             Key::Enter | Key::Pad(PadButton::A) => Intent::CommitEdit,
             Key::Escape | Key::Pad(PadButton::B) => Intent::CancelEdit,
+            Key::Tab => Intent::FocusNext,
             Key::Backspace => Intent::Erase,
             Key::Space => Intent::Insert(' '),
             Key::Digit(n @ 0..=9) => Intent::Insert(char::from(b'0' + n)),

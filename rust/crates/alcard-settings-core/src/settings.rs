@@ -3,7 +3,7 @@ mod inventory;
 mod operation;
 mod services;
 
-pub use inventory::rows;
+pub use inventory::{installed_timezones, rows};
 pub use operation::reload_shell;
 
 pub const BT: &str = "/usr/bin/bluetoothctl";
