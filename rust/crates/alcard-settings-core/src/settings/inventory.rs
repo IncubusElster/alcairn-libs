@@ -99,6 +99,11 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
             Page::Appearance,
         ]
         .into_iter()
+        .chain(
+            Path::new(super::flatpak::CLIENT)
+                .is_file()
+                .then_some(Page::Flatpaks),
+        )
         .map(open)
         .collect(),
         Page::Updates => super::atomic::rows()?,
@@ -132,9 +137,6 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
             ];
             if Path::new("/run/ostree-booted").exists() {
                 rows.push(open(Page::Updates));
-            }
-            if Path::new(super::flatpak::CLIENT).is_file() {
-                rows.push(open(Page::Flatpaks));
             }
             rows
         }

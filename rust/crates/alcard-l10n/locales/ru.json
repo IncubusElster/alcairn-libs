@@ -241,5 +241,16 @@
   "s.fp_files": "Файлы",
   "s.fp_persist": "Хранение",
   "s.fp_session_bus": "Шина сеанса",
-  "s.fp_system_bus": "Системная шина"
+  "s.fp_system_bus": "Системная шина",
+  "s.update_active": "Идёт обновление",
+  "fp.title": "Выбор файла",
+  "fp.bad_name": "Введите имя файла",
+  "fp.bad_target": "Выберите обычный файл",
+  "fp.name": "Имя файла",
+  "fp.overwrite": "Заменить существующий файл?",
+  "fp.confirm_nav": "Enter Принять  Esc Назад",
+  "fp.multi_nav": "4 Откр  5 Метка  6 Выбор  8 Отмена",
+  "fp.save_nav": "4 Откр  6 Имя файла  8 Отмена",
+  "fp.dir_nav": "4 Откр  6 Эта папка  8 Отмена",
+  "fp.open_nav": "4 Открыть  8 Отмена"
 }

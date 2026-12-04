@@ -241,5 +241,16 @@
   "s.fp_files": "Archivos",
   "s.fp_persist": "Persistencia",
   "s.fp_session_bus": "Bus de sesión",
-  "s.fp_system_bus": "Bus del sistema"
+  "s.fp_system_bus": "Bus del sistema",
+  "s.update_active": "Actualización en curso",
+  "fp.title": "Elegir archivo",
+  "fp.bad_name": "Introduzca un nombre",
+  "fp.bad_target": "Elija un archivo normal",
+  "fp.name": "Nombre de archivo",
+  "fp.overwrite": "¿Reemplazar el archivo?",
+  "fp.confirm_nav": "Enter Aceptar  Esc Volver",
+  "fp.multi_nav": "4 Abrir  5 Marcar  6 Elegir  8 Salir",
+  "fp.save_nav": "4 Abrir  6 Nombre  8 Cancelar",
+  "fp.dir_nav": "4 Abrir  6 Esta carpeta  8 Cancelar",
+  "fp.open_nav": "4 Abrir  8 Cancelar"
 }

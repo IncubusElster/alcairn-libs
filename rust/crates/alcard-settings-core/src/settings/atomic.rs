@@ -25,7 +25,11 @@ pub enum UpdateAction {
 }
 
 impl UpdateAction {
-    pub fn run(self, progress: impl Fn(String), locale: Locale) -> io::Result<&'static str> {
+    pub fn run(
+        self,
+        progress: impl Fn(String, Option<u16>),
+        locale: Locale,
+    ) -> io::Result<&'static str> {
         let proxy = zbus::block_on(proxy()).map_err(io::Error::other)?;
         let args = match self {
             Self::Check => vec!["upgrade", "--check"],
@@ -56,14 +60,25 @@ impl UpdateAction {
                 }));
             }
             let events = &state["events"];
-            progress(progress_text(
-                locale,
-                events["phase"].as_str(),
-                &events["transfer"],
-            ));
+            let phase = events["phase"].as_str();
+            let transfer = &events["transfer"];
+            progress(
+                progress_text(locale, phase, transfer),
+                delta_percent(phase, transfer),
+            );
             thread::sleep(Duration::from_millis(500));
         }
     }
+}
+
+// The transport counts delta parts separately from metadata and loose objects.
+fn delta_percent(phase: Option<&str>, transfer: &Value) -> Option<u16> {
+    if phase != Some("Downloading system content") {
+        return None;
+    }
+    let total = transfer["delta_parts"].as_u64()?;
+    let fetched = transfer["delta_fetched"].as_u64()?;
+    (total > 0 && fetched < total).then(|| (u128::from(fetched) * 100 / u128::from(total)) as u16)
 }
 
 fn progress_text(locale: Locale, phase: Option<&str>, transfer: &Value) -> String {

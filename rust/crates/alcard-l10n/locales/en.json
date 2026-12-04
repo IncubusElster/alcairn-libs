@@ -241,5 +241,16 @@
   "s.fp_files": "Files",
   "s.fp_persist": "Persist",
   "s.fp_session_bus": "Session bus",
-  "s.fp_system_bus": "System bus"
+  "s.fp_system_bus": "System bus",
+  "s.update_active": "Update in progress",
+  "fp.title": "File chooser",
+  "fp.bad_name": "Enter a file name",
+  "fp.bad_target": "Choose a regular file",
+  "fp.name": "File name",
+  "fp.overwrite": "Replace the existing file?",
+  "fp.confirm_nav": "Enter Confirm  Esc Back",
+  "fp.multi_nav": "4 Open  5 Mark  6 Choose  8 Cancel",
+  "fp.save_nav": "4 Open  6 File name  8 Cancel",
+  "fp.dir_nav": "4 Open  6 This folder  8 Cancel",
+  "fp.open_nav": "4 Open  8 Cancel"
 }

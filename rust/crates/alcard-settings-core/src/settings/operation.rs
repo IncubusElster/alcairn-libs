@@ -175,7 +175,7 @@ impl Operation {
             }
             Self::Atomic(action) => {
                 action.run(
-                    |_| {},
+                    |_, _| {},
                     crate::preferences::system_language()
                         .and_then(alcard_l10n::Locale::from_code)
                         .unwrap_or(alcard_l10n::Locale::En),
