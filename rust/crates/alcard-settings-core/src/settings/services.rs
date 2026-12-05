@@ -13,6 +13,9 @@ pub(super) fn file(path: &str) -> String {
         .to_owned()
 }
 pub(super) fn output(program: &str, args: &[&str]) -> io::Result<String> {
+    raw_output(program, args).map(|s| s.trim().to_owned())
+}
+pub(super) fn raw_output(program: &str, args: &[&str]) -> io::Result<String> {
     let result = Command::new("/usr/bin/timeout")
         .args(["-k", "2", "20", program])
         .args(args)
@@ -27,7 +30,7 @@ pub(super) fn output(program: &str, args: &[&str]) -> io::Result<String> {
             String::from_utf8_lossy(&result.stderr).trim()
         )));
     }
-    Ok(String::from_utf8_lossy(&result.stdout).trim().into())
+    Ok(String::from_utf8_lossy(&result.stdout).into_owned())
 }
 pub(super) fn bt(args: &[&str]) -> io::Result<String> {
     let text = output(BT, args)?;

@@ -8,8 +8,14 @@ pub(super) const CLIENT: &str = "/usr/bin/flatpak";
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct InstalledRef {
-    reference: String,
-    installation: String,
+    pub(super) reference: String,
+    pub(super) installation: String,
+}
+
+impl InstalledRef {
+    pub fn app_id(&self) -> &str {
+        self.reference.split('/').next().unwrap_or_default()
+    }
 }
 
 pub(super) fn apps() -> io::Result<Vec<Row>> {
@@ -61,6 +67,8 @@ pub(super) fn details(installs: &[InstalledRef]) -> Vec<Row> {
     for install in installs {
         rows.push(read("", &install.reference));
         rows.push(read("s.installation", &install.installation));
+        let access = Page::Access(install.clone(), 1);
+        rows.push(row(access.title(), "", Action::Open(access)));
         for effective in [false, true] {
             let page = Page::FlatpakPermissions(install.clone(), effective);
             rows.push(row(page.title(), "", Action::Open(page)));
@@ -70,6 +78,11 @@ pub(super) fn details(installs: &[InstalledRef]) -> Vec<Row> {
 }
 
 pub(super) fn permissions(install: &InstalledRef, effective: bool) -> io::Result<Vec<Row>> {
+    let data = metadata(install, effective)?;
+    Ok(permission_rows(&data))
+}
+
+pub(super) fn metadata(install: &InstalledRef, effective: bool) -> io::Result<String> {
     let scope = match install.installation.as_str() {
         "user" => "--user".into(),
         "system" => "--system".into(),
@@ -81,15 +94,40 @@ pub(super) fn permissions(install: &InstalledRef, effective: bool) -> io::Result
         "--show-metadata"
     };
     let reference = format!("app/{}", install.reference);
-    Ok(permission_rows(&output(
-        CLIENT,
-        &["info", &scope, option, &reference],
-    )?))
+    let printed = super::services::raw_output(CLIENT, &["info", &scope, option, &reference])?;
+    // flatpak info escapes the entire GKeyFile for terminal output. Decode
+    // this layer before interpreting its own escaped semicolons and values.
+    let mut result = String::new();
+    let mut chars = printed.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            result.push(c);
+            continue;
+        }
+        let n = match chars.next() {
+            Some('\\') => {
+                result.push('\\');
+                continue;
+            }
+            Some('x') => 2,
+            Some('u') => 4,
+            Some('U') => 8,
+            _ => return Err(io::Error::other("Invalid flatpak info escape")),
+        };
+        let digits: String = chars.by_ref().take(n).collect();
+        let decoded = u32::from_str_radix(&digits, 16)
+            .ok()
+            .and_then(char::from_u32)
+            .filter(|_| digits.len() == n)
+            .ok_or_else(|| io::Error::other("Invalid flatpak info character"))?;
+        result.push(decoded);
+    }
+    Ok(result)
 }
 
 // GKeyFile lists use unescaped semicolons as separators. Preserve Flatpak's
 // spelling of individual values, including denied entries and escaped paths.
-fn list_items(value: &str) -> impl Iterator<Item = &str> {
+pub(super) fn list_items(value: &str) -> impl Iterator<Item = &str> {
     let mut escaped = false;
     value
         .split(move |c| {

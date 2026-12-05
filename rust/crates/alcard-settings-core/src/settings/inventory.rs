@@ -106,7 +106,10 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
         )
         .map(open)
         .collect(),
+        Page::Boot => super::boot::rows()?,
+        Page::Channels => super::atomic::channels()?,
         Page::Updates => super::atomic::rows()?,
+        Page::Access(install, expanded) => super::access::rows(install, *expanded)?,
         Page::Flatpaks => super::flatpak::apps()?,
         Page::FlatpakApp(installs) => super::flatpak::details(installs),
         Page::FlatpakPermissions(install, effective) => {
@@ -135,8 +138,12 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
                 read("s.alpine", file("/etc/alpine-release")),
                 read("s.kernel", file("/proc/sys/kernel/osrelease")),
             ];
+            if Path::new(super::boot::CLIENT).is_file() {
+                rows.push(open(Page::Boot));
+            }
             if Path::new("/run/ostree-booted").exists() {
                 rows.push(open(Page::Updates));
+                rows.push(open(Page::Channels));
             }
             rows
         }

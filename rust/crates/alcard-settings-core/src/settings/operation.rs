@@ -108,6 +108,11 @@ impl Operation {
         })
     }
     pub fn terminal_command(&self, value: &str) -> io::Result<Option<Command>> {
+        if let Self::Boot(action) = self {
+            let mut command = admin_command(super::boot::CLIENT);
+            command.args(action.args());
+            return Ok(Some(command));
+        }
         if let Self::System(key) = self {
             let mut command = admin_command("/usr/sbin/alcard-setupd");
             command.args(["--setting", key, value]);
@@ -173,15 +178,18 @@ impl Operation {
                 }
                 output(WP, &["set-default", value])?;
             }
+            Self::Access(edit) => edit.apply(value)?,
             Self::Atomic(action) => {
                 action.run(
+                    value,
+                    &std::sync::atomic::AtomicBool::new(false),
                     |_, _| {},
                     crate::preferences::system_language()
                         .and_then(alcard_l10n::Locale::from_code)
                         .unwrap_or(alcard_l10n::Locale::En),
                 )?;
             }
-            Self::System(_) => return Err(invalid()),
+            Self::System(_) | Self::Boot(_) => return Err(invalid()),
         }
         Ok(())
     }

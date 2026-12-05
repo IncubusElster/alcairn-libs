@@ -1,5 +1,8 @@
 //! Shared settings page/action model and frontend-independent operations.
+pub mod access;
 mod atomic;
+mod boot;
+pub use boot::BootAction;
 mod flatpak;
 pub use flatpak::InstalledRef;
 mod inventory;
@@ -19,7 +22,10 @@ pub enum Page {
     Home,
     System,
     Updates,
+    Channels,
+    Boot,
     Flatpaks,
+    Access(InstalledRef, u8),
     FlatpakApp(Vec<InstalledRef>),
     FlatpakPermissions(InstalledRef, bool),
     Language,
@@ -39,7 +45,10 @@ pub enum Page {
 impl Page {
     pub fn title(&self) -> &'static str {
         match self {
+            Self::Access(_, _) => "ac.title",
             Self::Home => "app.settings",
+            Self::Boot => "boot.title",
+            Self::Channels => "s.os_channel",
             Self::Updates => "s.os_updates",
             Self::Flatpaks => "s.flatpaks",
             Self::FlatpakApp(_) => "s.flatpak_app",
@@ -65,6 +74,8 @@ impl Page {
 #[derive(Clone, Debug)]
 pub enum Operation {
     Atomic(UpdateAction),
+    Boot(BootAction),
+    Access(access::Edit),
     System(&'static str),
     Preference(Option<&'static str>, &'static str),
     Radio,
@@ -80,6 +91,8 @@ pub enum Operation {
 #[derive(Clone, Debug)]
 pub enum Action {
     Read,
+    Group(u8),
+    Inline(access::Control),
     Open(Page),
     Edit(Operation),
     Password(Operation),

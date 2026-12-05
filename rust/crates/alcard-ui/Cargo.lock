@@ -16,6 +16,7 @@ dependencies = [
  "alcard-l10n",
  "libc",
  "serde_json",
+ "tempfile",
  "toml",
  "toml_edit",
  "zbus",
