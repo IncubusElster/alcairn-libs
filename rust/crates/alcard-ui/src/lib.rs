@@ -1,4 +1,6 @@
 //! Shared graphics and non-secret dialog state; no authorization or IPC.
+#[cfg(feature = "artwork")]
+pub mod artwork;
 pub mod chrome;
 pub mod dialog;
 pub mod font;
