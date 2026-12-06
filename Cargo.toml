@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = [
+    "rust/crates/alcard-input",
+    "rust/crates/alcard-l10n",
+    "rust/crates/alcard-lock-state",
+    "rust/crates/alcard-settings-core",
+]
+exclude = ["rust/crates/alcard-ui"]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.96"
+license = "GPL-3.0-or-later"
+version = "0.1.0"
