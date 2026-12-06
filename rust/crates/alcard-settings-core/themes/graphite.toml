@@ -1,0 +1,19 @@
+schema_version = 1
+
+[theme]
+id = "graphite"
+name = "Graphite"
+icon_style = "solid"
+
+[palette]
+background = "#141619"
+surface = "#202327"
+selected = "#283339"
+text = "#F0F2F3"
+muted = "#AFB5BB"
+accent = "#77DDF3"
+border = "#34383D"
+disabled = "#838A91"
+success = "#86D39B"
+warning = "#FFC168"
+error = "#FF8888"

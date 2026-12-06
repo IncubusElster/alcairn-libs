@@ -441,38 +441,33 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
 }
 fn preferences_rows(page: &Page) -> io::Result<Vec<Row>> {
     let shell = Path::new("/usr/bin/alcard-shell").is_file();
-    let (prefs, error) = ConfigSource::from_environment(Overrides::default()).startup();
+    let source = ConfigSource::from_environment(Overrides::default());
+    let (prefs, error) = source.startup();
     use Operation::Preference as P;
     if page == &Page::Appearance {
+        let mut rows = vec![
+            row(
+                "s.theme",
+                prefs.theme_selection,
+                Action::Select(P(None, "theme"), source.theme_names()),
+            ),
+            edit(
+                "s.accent",
+                format!("#{:06X}", prefs.theme.accent),
+                P(None, "accent"),
+            ),
+        ];
         if shell {
-            if let Some(e) = error {
-                return Err(io::Error::other(e));
-            }
+            rows.push(row(
+                "s.icons",
+                match prefs.theme.icon_style {
+                    IconStyle::Solid => "solid",
+                    IconStyle::Outline => "outline",
+                },
+                choices(P(None, "icon_style"), &["solid", "outline"]),
+            ));
         }
-        return Ok(if shell {
-            vec![
-                row(
-                    "s.theme",
-                    prefs.theme.id,
-                    choices(P(None, "theme"), &["classic", "emerald"]),
-                ),
-                edit(
-                    "s.accent",
-                    format!("#{:06X}", prefs.theme.accent),
-                    P(None, "accent"),
-                ),
-                row(
-                    "s.icons",
-                    match prefs.theme.icon_style {
-                        IconStyle::Solid => "solid",
-                        IconStyle::Outline => "outline",
-                    },
-                    choices(P(None, "icon_style"), &["solid", "outline"]),
-                ),
-            ]
-        } else {
-            vec![read("s.shellonly", "")]
-        });
+        return Ok(rows);
     }
     let mut rows = Vec::new();
     if let Ok(data) = output("/usr/bin/brightnessctl", &["-c", "backlight", "-m", "info"]) {

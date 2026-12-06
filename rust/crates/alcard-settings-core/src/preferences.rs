@@ -1,6 +1,6 @@
 //! Persistent, data-only Shell preferences. Loading never writes the user's
 //! file, executes commands, fetches assets, or creates a background poller.
-use crate::theme::{parse_color, read_bounded_text, IconStyle, Theme};
+use crate::theme::{self, parse_color, read_bounded_text, IconStyle, Theme, DEFAULT_THEME};
 use std::{
     env, fmt, io,
     path::{Path, PathBuf},
@@ -134,6 +134,8 @@ pub struct Overrides {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Resolved {
+    /// Name or explicit path selected in preferences, independent of the palette metadata.
+    pub theme_selection: String,
     pub theme: Theme,
     pub locale: Language,
     pub idle: IdlePreferences,
@@ -164,6 +166,7 @@ pub struct ConfigSource {
     overrides: Overrides,
     working_dir: PathBuf,
     use_system_language: bool,
+    theme_dirs: Vec<PathBuf>,
 }
 
 impl ConfigSource {
@@ -197,7 +200,16 @@ impl ConfigSource {
                 working_dir.join(path)
             }
         });
+        let mut theme_dirs = Vec::new();
+        if let Some(dir) = path.as_deref().and_then(Path::parent) {
+            theme_dirs.push(dir.join("themes"));
+        }
+        theme_dirs.extend([
+            "/etc/alcard/themes".into(),
+            "/usr/share/alcard/themes".into(),
+        ]);
         Self {
+            theme_dirs,
             path,
             overrides,
             working_dir,
@@ -225,13 +237,13 @@ impl ConfigSource {
 
     /// A bad startup file cannot take away the session navigation UI. Retain
     /// valid explicit CLI preferences; a broken CLI theme still falls back to
-    /// the built-in Classic palette. No partial file preferences are applied.
+    /// the built-in Graphite palette. No partial file preferences are applied.
     pub fn startup(&self) -> (Resolved, Option<ConfigError>) {
         match self.load() {
             Ok(preferences) => (preferences, None),
             Err(error) => {
                 let fallback = self.resolve(Overrides::default()).unwrap_or_else(|_| {
-                    let mut theme = Theme::classic();
+                    let mut theme = Theme::graphite();
                     if let Some(style) = self.overrides.icon_style {
                         theme.icon_style = style;
                     }
@@ -239,6 +251,7 @@ impl ConfigSource {
                         theme.accent = accent;
                     }
                     Resolved {
+                        theme_selection: DEFAULT_THEME.to_owned(),
                         theme,
                         locale: self.overrides.locale.unwrap_or_default(),
                         idle: self
@@ -258,40 +271,94 @@ impl ConfigSource {
         }
     }
 
-    fn resolve(&self, preferences: Overrides) -> Result<Resolved, ConfigError> {
-        let (selection, base) = if let Some(selection) = &self.overrides.theme {
-            (selection.as_str(), self.working_dir.as_path())
+    fn selection<'a>(&'a self, preferences: &'a Overrides) -> (&'a str, &'a Path) {
+        if let Some(id) = &self.overrides.theme {
+            (id, &self.working_dir)
         } else {
             (
-                preferences.theme.as_deref().unwrap_or("classic"),
+                preferences.theme.as_deref().unwrap_or(DEFAULT_THEME),
                 self.path
-                    .as_ref()
-                    .and_then(|path| path.parent())
+                    .as_deref()
+                    .and_then(Path::parent)
                     .unwrap_or(&self.working_dir),
             )
-        };
-        let mut theme = if let Some(theme) = Theme::builtin(selection) {
-            theme
-        } else {
-            if selection.is_empty()
-                || selection.len() > 4096
-                || selection.chars().any(char::is_control)
-            {
-                return Err(ConfigError::Invalid(
-                    "theme must be a builtin ID or local file path",
-                ));
+        }
+    }
+
+    fn candidates(&self, name: &str, base: &Path) -> Vec<PathBuf> {
+        if !theme::valid_id(name) || name.ends_with(".toml") {
+            return vec![base.join(name)];
+        }
+        let mut paths: Vec<_> = self
+            .theme_dirs
+            .iter()
+            .map(|d| d.join(format!("{name}.toml")))
+            .collect();
+        if !theme::BUILTINS.contains(&name) {
+            paths.push(base.join(name)); // Older preferences also accept extensionless paths.
+        }
+        paths
+    }
+
+    pub fn theme_names(&self) -> Vec<String> {
+        let mut names: std::collections::BTreeSet<String> =
+            theme::BUILTINS.iter().map(|s| s.to_string()).collect();
+        for dir in &self.theme_dirs {
+            for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let path = entry.path();
+                let Some(id) = path.file_stem().and_then(|s| s.to_str()) else {
+                    continue;
+                };
+                if path.extension().is_some_and(|ext| ext == "toml")
+                    && theme::valid_id(id)
+                    && !id.ends_with(".toml")
+                    && path.is_file()
+                {
+                    names.insert(id.to_owned());
+                }
             }
-            let path = Path::new(selection);
-            let path = if path.is_absolute() {
-                path.to_owned()
-            } else {
-                base.join(path)
-            };
-            if !path.is_absolute() {
-                return Err(ConfigError::Invalid("theme path could not be resolved"));
+        }
+        names.into_iter().collect()
+    }
+
+    pub(crate) fn watch_paths(&self) -> Vec<PathBuf> {
+        let prefs = self
+            .path
+            .as_ref()
+            .and_then(|p| read_bounded_text(p, MAX_CONFIG_BYTES).ok())
+            .and_then(|s| parse(&s).ok())
+            .unwrap_or_default();
+        let (name, base) = self.selection(&prefs);
+        let mut paths = self.candidates(name, base);
+        paths.extend(self.path.iter().cloned());
+        paths
+    }
+
+    fn resolve(&self, preferences: Overrides) -> Result<Resolved, ConfigError> {
+        let (selection, base) = self.selection(&preferences);
+        if selection.is_empty() || selection.len() > 4096 || selection.chars().any(char::is_control)
+        {
+            return Err(ConfigError::Invalid("invalid theme name or local path"));
+        }
+        let mut chosen = None;
+        for path in self.candidates(selection, base) {
+            match read_bounded_text(&path, theme::MAX_THEME_BYTES) {
+                Ok(text) => {
+                    chosen = Some(Theme::parse(&text).map_err(ConfigError::Theme)?);
+                    break;
+                }
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => {
+                    return Err(ConfigError::Theme(format!(
+                        "could not read theme: {:?}",
+                        e.kind()
+                    )))
+                }
             }
-            Theme::from_file(&path).map_err(ConfigError::Theme)?
-        };
+        }
+        let mut theme = chosen
+            .or_else(|| Theme::builtin(selection))
+            .ok_or_else(|| ConfigError::Theme("theme not found".into()))?;
         if let Some(style) = self.overrides.icon_style.or(preferences.icon_style) {
             theme.icon_style = style;
         }
@@ -302,6 +369,7 @@ impl ConfigSource {
             theme.accent = accent;
         }
         Ok(Resolved {
+            theme_selection: selection.to_owned(),
             theme,
             locale: self
                 .overrides

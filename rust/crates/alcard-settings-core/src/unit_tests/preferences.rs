@@ -236,7 +236,7 @@ fn idle_load_failure_is_atomic_and_later_reload_uses_a_complete_candidate() {
     assert!(source.load().is_err());
     let (fallback, warning) = source.startup();
     assert!(warning.is_some());
-    assert_eq!(fallback.theme.id, "classic");
+    assert_eq!(fallback.theme.id, "graphite");
     assert_eq!(fallback.locale, Language::Auto);
     assert_eq!(fallback.idle, IdlePreferences::default());
     fs::write(
@@ -322,7 +322,7 @@ fn a_fresh_loader_restores_saved_preferences_and_missing_file_is_default() {
     assert_eq!(restarted.load().unwrap(), first);
     fs::remove_file(source.path().unwrap()).unwrap();
     let fallback = source.load().unwrap();
-    assert_eq!(fallback.theme.id, "classic");
+    assert_eq!(fallback.theme.id, "graphite");
     assert_eq!(fallback.locale, Language::Auto);
 }
 
@@ -337,7 +337,7 @@ fn startup_fallback_retains_valid_cli_but_never_partial_file_preferences() {
     };
     let (fallback, warning) = source.startup();
     assert!(warning.is_some());
-    assert_eq!(fallback.theme.id, "classic");
+    assert_eq!(fallback.theme.id, "graphite");
     assert_eq!(fallback.theme.accent, 0xABCDEF);
     assert_eq!(fallback.locale, Language::Ru);
     source.overrides.theme = Some(
@@ -348,7 +348,7 @@ fn startup_fallback_retains_valid_cli_but_never_partial_file_preferences() {
     );
     let (fallback, warning) = source.startup();
     assert!(warning.is_some());
-    assert_eq!(fallback.theme.id, "classic");
+    assert_eq!(fallback.theme.id, "graphite");
     assert_eq!(fallback.locale, Language::Ru);
 }
 
@@ -460,4 +460,54 @@ fn system_profile_handles_regions_and_selects_english_for_unsupported_languages(
         );
     }
     assert_eq!(profile_language("# no system setting"), None);
+}
+
+#[test]
+fn palette_files_are_discovered_overridden_and_reloaded_after_rename() {
+    use crate::theme_watch::ThemeWatch;
+    let tmp = Tmp::new();
+    let mut source = tmp.config("");
+    let user = tmp.0.join("user");
+    let system = tmp.0.join("system");
+    source.theme_dirs = vec![user.clone(), system.clone()];
+    fs::create_dir(&system).unwrap();
+    let original = include_str!("../../themes/graphite.toml");
+    assert_eq!(source.load().unwrap().theme.id, "graphite");
+    fs::write(
+        system.join("graphite.toml"),
+        original.replace("#77DDF3", "#123456"),
+    )
+    .unwrap();
+    let mut watch = ThemeWatch::new(&source).unwrap();
+    fs::write(tmp.0.join("other"), "unrelated").unwrap();
+    assert!(!watch.changed());
+    assert_eq!(source.load().unwrap().theme.accent, 0x123456);
+    fs::create_dir(&user).unwrap();
+    assert!(watch.changed());
+    fs::write(user.join("temp"), original).unwrap();
+    fs::rename(user.join("temp"), user.join("graphite.toml")).unwrap();
+    assert!(watch.changed());
+    assert_eq!(source.load().unwrap().theme.accent, 0x77DDF3);
+    fs::write(user.join("graphite.toml"), "bad").unwrap();
+    assert!(watch.changed());
+    assert!(source.load().is_err());
+    fs::remove_file(user.join("graphite.toml")).unwrap();
+    assert!(watch.changed());
+    assert_eq!(source.load().unwrap().theme.accent, 0x123456);
+    fs::write(
+        user.join("night.toml"),
+        original.replace("graphite", "night"),
+    )
+    .unwrap();
+    assert!(source.theme_names().contains(&"night".to_string()));
+    source.save(None, "theme", "night".into()).unwrap();
+    assert!(watch.changed());
+    assert_eq!(source.load().unwrap().theme.id, "night");
+    fs::write(
+        user.join("night.toml"),
+        original.replace("#77DDF3", "#557799"),
+    )
+    .unwrap();
+    assert!(watch.changed());
+    assert_eq!(source.load().unwrap().theme.accent, 0x557799);
 }

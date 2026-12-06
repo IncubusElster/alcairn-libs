@@ -6,7 +6,7 @@ use std::{
     path::Path,
 };
 
-const MAX_THEME_BYTES: u64 = 16 * 1024;
+pub(crate) const MAX_THEME_BYTES: u64 = 16 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IconStyle {
@@ -43,7 +43,14 @@ pub struct Theme {
     pub error: u32,
 }
 
+pub const DEFAULT_THEME: &str = "graphite";
+pub const BUILTINS: [&str; 3] = ["classic", "emerald", DEFAULT_THEME];
+
 impl Theme {
+    pub fn graphite() -> Self {
+        Self::parse(include_str!("../themes/graphite.toml")).expect("bundled graphite theme")
+    }
+
     pub fn classic() -> Self {
         Self::parse(include_str!("../themes/classic.toml")).expect("bundled classic theme")
     }
@@ -54,6 +61,7 @@ impl Theme {
 
     pub fn builtin(id: &str) -> Option<Self> {
         match id {
+            DEFAULT_THEME => Some(Self::graphite()),
             "classic" => Some(Self::classic()),
             "emerald" => Some(Self::emerald()),
             _ => None,
@@ -140,7 +148,7 @@ impl Theme {
     }
 }
 
-fn valid_id(id: &str) -> bool {
+pub(crate) fn valid_id(id: &str) -> bool {
     !id.is_empty()
         && id.len() <= 64
         && id.bytes().all(|byte| {

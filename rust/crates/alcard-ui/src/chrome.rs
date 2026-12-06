@@ -95,13 +95,7 @@ pub fn gradient(image: &mut Pixmap, bounds: Bounds, radius: i32, top: u32, botto
 }
 
 pub fn bar(image: &mut Pixmap, bounds: Bounds, theme: &Theme) {
-    gradient(
-        image,
-        bounds,
-        0,
-        mix(theme.surface, theme.text, 13),
-        theme.surface,
-    );
+    rounded(image, bounds, 0, theme.surface);
 }
 
 pub fn panel(image: &mut Pixmap, bounds: Bounds, fill: u32, border: u32) {
@@ -115,14 +109,9 @@ pub fn panel(image: &mut Pixmap, bounds: Bounds, fill: u32, border: u32) {
 }
 
 pub fn selection(image: &mut Pixmap, bounds: Bounds, theme: &Theme) {
-    rounded(image, bounds, CORNER_RADIUS, theme.accent);
-    gradient(
-        image,
-        (bounds.0 + 1, bounds.1 + 1, bounds.2 - 2, bounds.3 - 2),
-        1,
-        mix(theme.selected, theme.text, 13),
-        theme.selected,
-    );
+    rounded(image, bounds, CORNER_RADIUS, theme.selected);
+    let (x, y, w, h) = bounds;
+    rounded(image, (x, y + 1, 3.min(w), h - 2), 0, theme.accent);
 }
 
 pub fn shadow(image: &mut Pixmap, bounds: Bounds) {

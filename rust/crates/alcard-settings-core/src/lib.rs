@@ -5,3 +5,4 @@ pub mod pairing;
 pub mod preferences;
 pub mod settings;
 pub mod theme;
+pub mod theme_watch;
