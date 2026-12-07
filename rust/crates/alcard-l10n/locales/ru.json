@@ -202,6 +202,7 @@
   "s.cancelled": "Отменено",
   "s.cancel_nav": "Esc / 8 Отмена",
   "s.os_channel": "Ветка обновлений",
+  "s.os_target": "Образ устройства",
   "s.channel_source": "Исходная ветка",
   "s.channel_current": "Выбранный источник",
   "s.channel_dev": "Тестовые выпуски",

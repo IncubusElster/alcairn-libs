@@ -202,6 +202,7 @@
   "s.cancelled": "Cancelado",
   "s.cancel_nav": "Esc / 8 Cancelar",
   "s.os_channel": "Canal de actualizaciones",
+  "s.os_target": "Imagen del dispositivo",
   "s.channel_source": "Fuente original",
   "s.channel_current": "Fuente seleccionada",
   "s.channel_dev": "Versiones candidatas",

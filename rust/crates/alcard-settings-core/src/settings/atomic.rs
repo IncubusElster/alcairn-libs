@@ -10,6 +10,21 @@ use std::{
 };
 use zbus::{Connection, Proxy};
 
+/// The optional factory target is available before networking or D-Bus is up.
+pub fn factory_target() -> Option<String> {
+    let data = std::fs::read("/usr/lib/apk-ostree/target.json").ok()?;
+    let target: Value = serde_json::from_slice(&data).ok()?;
+    let name = target["name"].as_str()?;
+    if name.is_empty()
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    {
+        return None;
+    }
+    Some(name.to_owned())
+}
+
 const NAME: &str = "org.alcard.ApkOstree1";
 
 async fn proxy() -> zbus::Result<Proxy<'static>> {
@@ -211,10 +226,12 @@ fn channel_rows(status: &Value) -> io::Result<Vec<Row>> {
         .and_then(|items| items.iter().find(|d| d["default"] == true))
         .ok_or_else(|| io::Error::other("Missing default deployment"))?;
     let origin = deployment["origin"].as_str().unwrap_or("—");
-    let current = origin
-        .split_once(":releases/v5/channels/")
-        .and_then(|(_, s)| s.split_once('/'))
-        .map(|(channel, _)| channel);
+    let current = status["channel"].as_str().or_else(|| {
+        origin
+            .split_once(":releases/v5/channels/")
+            .and_then(|(_, s)| s.split_once('/'))
+            .map(|(channel, _)| channel)
+    });
     let source_label = if origin.starts_with("factory:") {
         "factory"
     } else {
@@ -228,6 +245,9 @@ fn channel_rows(status: &Value) -> io::Result<Vec<Row>> {
         Some(channel) => read("s.channel_current", channel),
         None => read("s.channel_source", source_label),
     }];
+    if let Some(target) = status["target"]["name"].as_str() {
+        rows.insert(0, read("s.os_target", target));
+    }
     if status["transaction"].is_object() {
         rows.push(read("s.os_busy", "…"));
         return Ok(rows);
@@ -237,7 +257,11 @@ fn channel_rows(status: &Value) -> io::Result<Vec<Row>> {
         ("s.channel_stable", "stable"),
         ("s.channel_series", "3.25"),
     ] {
-        if current != Some(channel) {
+        if current != Some(channel)
+            && status["target"]["channels"]
+                .as_object()
+                .is_none_or(|c| c.contains_key(channel))
+        {
             rows.push(row(
                 key,
                 channel,
@@ -275,6 +299,9 @@ fn rows_from_status(status: &Value) -> io::Result<Vec<Row>> {
             .and_then(|d| d["version"].as_str())
     };
     let mut rows = vec![read("s.os_booted", version("booted").unwrap_or("—"))];
+    if let Some(name) = status["target"]["name"].as_str() {
+        rows.push(read("s.os_target", name));
+    }
     if status["reboot_required"] == true {
         rows.push(read("s.os_next", version("default").unwrap_or("—")));
     }

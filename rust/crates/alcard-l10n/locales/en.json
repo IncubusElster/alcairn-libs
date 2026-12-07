@@ -202,6 +202,7 @@
   "s.cancelled": "Cancelled",
   "s.cancel_nav": "Esc / 8 Cancel",
   "s.os_channel": "Update channel",
+  "s.os_target": "Device image",
   "s.channel_source": "Original source",
   "s.channel_current": "Selected source",
   "s.channel_dev": "Release candidates",

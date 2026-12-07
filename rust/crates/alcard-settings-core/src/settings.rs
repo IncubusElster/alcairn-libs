@@ -6,7 +6,7 @@ pub use boot::BootAction;
 mod flatpak;
 pub use flatpak::InstalledRef;
 mod inventory;
-pub use atomic::UpdateAction;
+pub use atomic::{factory_target, UpdateAction};
 mod operation;
 mod services;
 
