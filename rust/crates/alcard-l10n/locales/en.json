@@ -246,6 +246,7 @@
   "boot.cancel": "Cancel trial",
   "s.os_next": "Next boot",
   "s.os_busy": "In progress",
+  "s.os_apk_changes": "APK changes",
   "s.os_available": "Available",
   "s.os_later": "Install, reboot later",
   "s.os_reboot": "Install and reboot",

@@ -307,6 +307,29 @@ fn boot_update_available() -> bool {
         })
 }
 
+fn package_changes(changes: &Value, same_base: bool, layers: &[Value]) -> Vec<Row> {
+    let Some(changes) = changes.as_object() else {
+        return Vec::new();
+    };
+    changes
+        .iter()
+        .filter_map(|(name, versions)| {
+            // A combined update also contains changes from the OS image.
+            if !same_base && !layers.iter().any(|n| n == name) {
+                return None;
+            }
+            let old = versions.get(0)?.as_str();
+            let new = versions.get(1)?.as_str();
+            (old != new).then(|| {
+                super::inventory::read(
+                    "",
+                    format!("{name}  {} → {}", old.unwrap_or("—"), new.unwrap_or("—")),
+                )
+            })
+        })
+        .collect()
+}
+
 fn rows_from_status(status: &Value) -> io::Result<Vec<Row>> {
     use super::inventory::{read, row};
     let deployments = status["deployments"]
@@ -338,8 +361,25 @@ fn rows_from_status(status: &Value) -> io::Result<Vec<Row>> {
         "",
         Action::Apply(op(UpdateAction::Check), String::new()),
     ));
-    if let Some(available) = status["available"]["version"].as_str() {
-        rows.push(read("s.os_available", available));
+    if let Some(version) = status["available"]["version"].as_str() {
+        let default = deployments.iter().find(|d| d["default"] == true);
+        let base = default
+            .and_then(|d| d["base_digest"].as_str())
+            .and_then(|digest| digest.strip_prefix("sha256:"));
+        let available = &status["available"];
+        let same_base = base.is_some() && base == available["checksum"].as_str();
+        if !same_base {
+            rows.push(read("s.os_available", version));
+        }
+        let layers = default
+            .and_then(|d| d["packages"].as_array())
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        let packages = package_changes(&available["packages"], same_base, layers);
+        if !packages.is_empty() {
+            rows.push(row("s.os_apk_changes", "", Action::Caption));
+            rows.extend(packages);
+        }
     }
     if status["boot_update"] == true {
         rows.push(read("s.os_bootloader", ""));

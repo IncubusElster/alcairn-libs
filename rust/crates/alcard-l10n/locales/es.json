@@ -246,6 +246,7 @@
   "boot.cancel": "Cancelar prueba",
   "s.os_next": "Próximo arranque",
   "s.os_busy": "En curso",
+  "s.os_apk_changes": "Cambios de APK",
   "s.os_available": "Disponible",
   "s.os_later": "Instalar y reiniciar después",
   "s.os_reboot": "Instalar y reiniciar",

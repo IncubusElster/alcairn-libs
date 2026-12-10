@@ -21,6 +21,31 @@ fn offer_both_reboot_choices_only_with_an_available_update() {
 }
 
 #[test]
+fn package_only_check_uses_the_default_base_and_shows_solver_changes() {
+    let mut state = json!({
+        "deployments":[{"booted":true,"base_digest":"sha256:reserve"},
+            {"default":true,"version":"r3","checksum":"layered","base_digest":"sha256:base","packages":["jq"]}],
+        "available":{"version":"r3","checksum":"base","packages":{
+            "jq":["1.7-r0","1.7-r1"], "new-lib":[null,"2"], "old-lib":["1",null]}}
+    });
+    let rows = rows_from_status(&state).unwrap();
+    assert!(!rows.iter().any(|r| r.key == "s.os_available"));
+    assert!(rows.iter().any(|r| r.key == "s.os_apk_changes"));
+    for text in ["jq  1.7-r0 → 1.7-r1", "new-lib  — → 2", "old-lib  1 → —"] {
+        assert!(rows
+            .iter()
+            .any(|r| r.value == text && matches!(r.action, Action::Read)));
+    }
+    assert!(rows.iter().any(|r| r.key == "s.os_later"));
+    // A distinct OS commit can have the same version label.
+    state["available"]["checksum"] = json!("next");
+    let mixed = rows_from_status(&state).unwrap();
+    assert!(mixed.iter().any(|r| r.key == "s.os_available"));
+    assert!(mixed.iter().any(|r| r.value.starts_with("jq  ")));
+    assert!(!mixed.iter().any(|r| r.value.contains("-lib")));
+}
+
+#[test]
 fn unknown_transfer_size_is_not_reported_as_zero() {
     let phase = Some("Downloading system content");
     let transfer = json!({"bytes":1048576,"delta_bytes":2097152});
