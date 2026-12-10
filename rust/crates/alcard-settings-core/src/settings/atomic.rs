@@ -254,7 +254,11 @@ fn channel_rows(status: &Value) -> io::Result<Vec<Row>> {
             Action::Caption,
         ),
         row(
-            "s.channel_current",
+            if current.is_some() {
+                "s.channel_current"
+            } else {
+                "s.channel_source"
+            },
             current.unwrap_or(source_label),
             Action::Caption,
         ),
@@ -263,22 +267,26 @@ fn channel_rows(status: &Value) -> io::Result<Vec<Row>> {
         rows.push(row("s.os_busy", "…", Action::Caption));
         return Ok(rows);
     }
-    for (key, channel) in [
-        ("s.channel_dev", "dev"),
-        ("s.channel_stable", "stable"),
-        ("s.channel_series", "3.25"),
-    ] {
-        if current != Some(channel)
-            && status["target"]["channels"]
-                .as_object()
-                .is_none_or(|c| c.contains_key(channel))
-        {
-            rows.push(row(
-                key,
-                channel,
-                Action::Confirm(Operation::Atomic(UpdateAction::Channel), channel.into()),
-            ));
-        }
+    let mut channels: Vec<&str> = match status["target"]["channels"].as_object() {
+        Some(declared) => declared.keys().map(String::as_str).collect(),
+        None => vec!["dev", "stable", "3.25"],
+    };
+    channels.sort_by_key(|name| match *name {
+        "dev" => 0,
+        "stable" => 1,
+        _ => 2,
+    });
+    for channel in channels.into_iter().filter(|name| Some(*name) != current) {
+        let key = match channel {
+            "dev" => "s.channel_dev",
+            "stable" => "s.channel_stable",
+            _ => "s.channel_series",
+        };
+        rows.push(row(
+            key,
+            channel,
+            Action::Confirm(Operation::Atomic(UpdateAction::Channel), channel.into()),
+        ));
     }
     Ok(rows)
 }

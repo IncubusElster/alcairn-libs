@@ -88,3 +88,14 @@ fn selection_uses_next_boot_origin_and_confirms_switch() {
         .iter()
         .any(|r| matches!(&r.action, Action::Confirm(_, value) if value == "3.25")));
 }
+
+#[test]
+fn list_only_other_channels_declared_by_the_device() {
+    let state = json!({"target":{"name":"test","channels":{"3.26":{}, "dev":{}}},
+        "channel":"dev", "deployments":[{"default":true,"version":"v1"}]});
+    let rows = channel_rows(&state).unwrap();
+    assert_eq!(
+        rows.iter().map(|r| r.value.as_str()).collect::<Vec<_>>(),
+        ["test", "v1", "dev", "3.26"]
+    );
+}
