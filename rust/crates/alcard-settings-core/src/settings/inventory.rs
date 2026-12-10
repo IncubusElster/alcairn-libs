@@ -104,7 +104,12 @@ fn bluetooth_device(addr: &str, info: &str) -> Vec<Row> {
     let paired = property("Paired: ") == Some("yes");
     let connected = property("Connected: ") == Some("yes");
     let op = |cmd| Operation::Bluetooth(cmd, addr.to_owned());
-    let mut rows = vec![read("s.device", property("Name: ").unwrap_or(addr))];
+    let mut rows = vec![read("s.device", addr)];
+    for line in info.lines().map(str::trim).filter(|s| {
+        s.starts_with("Name:") || s.starts_with("Paired:") || s.starts_with("Connected:")
+    }) {
+        rows.push(read("", line));
+    }
     if connected {
         rows.push(row(
             "s.disconnect",
@@ -529,3 +534,7 @@ fn preferences_rows(page: &Page) -> io::Result<Vec<Row>> {
     }
     Ok(zero_or_rows(rows))
 }
+
+#[cfg(test)]
+#[path = "../unit_tests/bluetooth.rs"]
+mod tests;
