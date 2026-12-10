@@ -124,3 +124,27 @@ fn list_only_other_channels_declared_by_the_device() {
         ["test", "v1", "dev", "3.26"]
     );
 }
+
+#[test]
+fn cold_metadata_reports_received_bytes_without_guessing_the_total() {
+    let phase = Some("Checking release metadata");
+    let mut transfer = json!({"bytes":459,"delta_parts":9,"delta_fetched":3});
+    assert_eq!(
+        progress_text(Locale::Ru, phase, &Value::Null),
+        "Проверка метаданных выпуска"
+    );
+    assert_eq!(
+        progress_text(Locale::Ru, phase, &transfer),
+        "Проверка метаданных выпуска\nПолучено 459 B"
+    );
+    assert_eq!(transfer_percent(phase, &transfer), None);
+    transfer["total_bytes"] = json!(918);
+    assert!(progress_text(Locale::Ru, phase, &transfer).ends_with("459 B / 918 B"));
+    assert_eq!(transfer_percent(phase, &transfer), Some(50));
+    let indexes = Some("Refreshing APK indexes");
+    assert_eq!(
+        progress_text(Locale::Ru, indexes, &transfer),
+        "Обновление индексов APK"
+    );
+    assert_eq!(transfer_percent(indexes, &transfer), None);
+}

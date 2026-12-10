@@ -151,16 +151,21 @@ impl UpdateAction {
 // Only compare counters measured in the same units. Loose-object discovery
 // keeps changing its denominator and offers no total for the download.
 fn transfer_percent(phase: Option<&str>, transfer: &Value) -> Option<u16> {
-    if phase != Some("Downloading system content") {
+    if !matches!(
+        phase,
+        Some("Checking release metadata" | "Downloading system content")
+    ) {
         return None;
     }
     let (done, total) = if let Some(total) = transfer["total_bytes"].as_u64().filter(|n| *n > 0) {
         (transfer["bytes"].as_u64()?, total)
-    } else {
+    } else if phase == Some("Downloading system content") {
         (
             transfer["delta_fetched"].as_u64()?,
             transfer["delta_parts"].as_u64().filter(|n| *n > 0)?,
         )
+    } else {
+        return None;
     };
     Some((u128::from(done.min(total)) * 100 / u128::from(total)) as u16)
 }
@@ -170,11 +175,11 @@ fn progress_text(locale: Locale, phase: Option<&str>, transfer: &Value) -> Strin
         Some("Preparing bootloader update" | "Publishing boot entry") => "s.os_bootfiles",
         Some("Rebooting") => "s.os_rebooting",
         Some("Verifying system image") => "s.os_verifying",
-        Some("Checking release metadata") => "s.os_checking",
+        Some("Checking release metadata") => "s.os_metadata",
         Some("Downloading system content" | "Downloading APK packages") => "s.os_downloading",
+        Some("Refreshing APK indexes") => "s.os_indexes",
         Some(
-            "Refreshing APK indexes"
-            | "Resolving APK packages"
+            "Resolving APK packages"
             | "Preparing package metadata"
             | "Composing local deployment"
             | "Preparing next deployment",
@@ -182,10 +187,12 @@ fn progress_text(locale: Locale, phase: Option<&str>, transfer: &Value) -> Strin
         _ => "s.wait",
     };
     let mut message = tr(locale, key).to_string();
-    if key == "s.os_downloading" {
+    if matches!(key, "s.os_metadata" | "s.os_downloading") {
         if let Some(bytes) = transfer["bytes"].as_u64() {
             let size = |bytes: u64| {
-                if bytes < 1048576 {
+                if bytes < 1024 {
+                    format!("{bytes} B")
+                } else if bytes < 1048576 {
                     format!("{} KiB", bytes / 1024)
                 } else {
                     format!("{:.1} MiB", bytes as f64 / 1048576.0)
@@ -198,7 +205,9 @@ fn progress_text(locale: Locale, phase: Option<&str>, transfer: &Value) -> Strin
             ));
             if let Some(total) = transfer["total_bytes"].as_u64().filter(|n| *n > 0) {
                 message.push_str(&format!(" / {}", size(total)));
-            } else if transfer["delta_parts"].as_u64().is_some_and(|n| n > 0) {
+            } else if key == "s.os_downloading"
+                && transfer["delta_parts"].as_u64().is_some_and(|n| n > 0)
+            {
                 message.push_str(&format!(
                     "\n{} {}/{}",
                     tr(locale, "s.os_parts"),
