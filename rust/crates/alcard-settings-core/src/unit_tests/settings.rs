@@ -34,3 +34,18 @@ fn dhcp_clears_previous_static_values_in_one_change() {
         assert!(args.windows(2).any(|a| a == [key, ""]));
     }
 }
+
+#[test]
+fn ready_reboot_uses_the_update_client_in_both_frontends() {
+    for command in [
+        Operation::Reboot.graphical_command(""),
+        Operation::Reboot.terminal_command(""),
+    ] {
+        let command = command.unwrap().unwrap();
+        assert_eq!(command.get_program(), "/usr/bin/apk-ostree");
+        assert_eq!(
+            command.get_args().collect::<Vec<_>>(),
+            ["system-update", "--reboot-ready"]
+        );
+    }
+}

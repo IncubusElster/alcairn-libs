@@ -131,7 +131,9 @@ impl Operation {
         interactive_terminal: bool,
     ) -> io::Result<Option<Command>> {
         if matches!(self, Self::Reboot) {
-            return Ok(Some(authorize("/sbin/reboot")));
+            let mut command = Command::new("/usr/bin/apk-ostree");
+            command.args(["system-update", "--reboot-ready"]);
+            return Ok(Some(command));
         }
         if let Self::Boot(action) = self {
             let mut command = authorize(super::boot::CLIENT);
