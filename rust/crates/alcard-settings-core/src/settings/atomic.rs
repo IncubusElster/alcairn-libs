@@ -79,6 +79,8 @@ impl UpdateAction {
                 if exit == 0 {
                     return Ok(if self == Self::Check {
                         "s.os_checked"
+                    } else if self == Self::InstallAndReboot {
+                        "s.os_rebooting"
                     } else {
                         "s.os_ready"
                     });
@@ -146,63 +148,61 @@ impl UpdateAction {
     }
 }
 
-// The transport counts delta parts separately from metadata and loose objects.
+// Only compare counters measured in the same units. Loose-object discovery
+// keeps changing its denominator and offers no total for the download.
 fn transfer_percent(phase: Option<&str>, transfer: &Value) -> Option<u16> {
-    if !matches!(
-        phase,
-        Some("Downloading system content" | "Checking release metadata")
-    ) {
+    if phase != Some("Downloading system content") {
         return None;
     }
-    // Loose-object totals grow as OSTree discovers the tree. The adjacent
-    // counter names the unit and shows the currently known denominator.
-    for (done, count) in [
-        ("delta_fetched", "delta_parts"),
-        ("objects_fetched", "objects_requested"),
-    ] {
-        if let Some(total) = transfer[count].as_u64().filter(|n| *n > 0) {
-            let fetched = transfer[done].as_u64()?;
-            return Some((u128::from(fetched.min(total)) * 100 / u128::from(total)) as u16);
-        }
-    }
-    None
+    let (done, total) = if let Some(total) = transfer["total_bytes"].as_u64().filter(|n| *n > 0) {
+        (transfer["bytes"].as_u64()?, total)
+    } else {
+        (
+            transfer["delta_fetched"].as_u64()?,
+            transfer["delta_parts"].as_u64().filter(|n| *n > 0)?,
+        )
+    };
+    Some((u128::from(done.min(total)) * 100 / u128::from(total)) as u16)
 }
 
 fn progress_text(locale: Locale, phase: Option<&str>, transfer: &Value) -> String {
     let key = match phase {
-        Some("Preparing bootloader update") => "s.os_bootloader",
-        Some("Checking release metadata" | "Preparing package metadata") => "s.os_metadata",
-        Some("Downloading system content") => "s.os_downloading",
-        Some("Downloading APK packages") => "s.os_apks",
-        Some("Refreshing APK indexes") => "s.os_indexes",
-        Some("Resolving APK packages") => "s.os_solver",
-        Some("Composing local deployment") => "s.os_compose",
-        Some("Publishing boot entry") => "s.os_bootentry",
-        Some("Preparing next deployment") => "s.os_preparing",
+        Some("Preparing bootloader update" | "Publishing boot entry") => "s.os_bootfiles",
+        Some("Checking release metadata") => "s.os_checking",
+        Some("Downloading system content" | "Downloading APK packages") => "s.os_downloading",
+        Some(
+            "Refreshing APK indexes"
+            | "Resolving APK packages"
+            | "Preparing package metadata"
+            | "Composing local deployment"
+            | "Preparing next deployment",
+        ) => "s.os_preparing",
         _ => "s.wait",
     };
-    let mut message = tr(locale, key).to_owned();
-    if let Some(bytes) = transfer["bytes"].as_u64() {
-        if bytes < 1048576 {
-            message.push_str(&format!("\n{} KiB", bytes / 1024));
-        } else {
-            message.push_str(&format!("\n{:.1} MiB", bytes as f64 / 1048576.0));
-        }
-        if let Some(total) = transfer["delta_bytes"].as_u64().filter(|n| *n > 0) {
-            message.push_str(&format!(" (Δ {:.1} MiB)", total as f64 / 1048576.0));
-        }
-        for (done, total, label) in [
-            ("delta_fetched", "delta_parts", "s.os_parts"),
-            ("objects_fetched", "objects_requested", "s.os_objects"),
-        ] {
-            if let Some(count) = transfer[total].as_u64().filter(|n| *n > 0) {
+    let mut message = tr(locale, key).to_string();
+    if key == "s.os_downloading" {
+        if let Some(bytes) = transfer["bytes"].as_u64() {
+            let size = |bytes: u64| {
+                if bytes < 1048576 {
+                    format!("{} KiB", bytes / 1024)
+                } else {
+                    format!("{:.1} MiB", bytes as f64 / 1048576.0)
+                }
+            };
+            message.push_str(&format!(
+                "\n{} {}",
+                tr(locale, "s.os_received"),
+                size(bytes)
+            ));
+            if let Some(total) = transfer["total_bytes"].as_u64().filter(|n| *n > 0) {
+                message.push_str(&format!(" / {}", size(total)));
+            } else if transfer["delta_parts"].as_u64().is_some_and(|n| n > 0) {
                 message.push_str(&format!(
                     "\n{} {}/{}",
-                    tr(locale, label),
-                    transfer[done].as_u64().unwrap_or(0),
-                    count
+                    tr(locale, "s.os_parts"),
+                    transfer["delta_fetched"].as_u64().unwrap_or(0),
+                    transfer["delta_parts"]
                 ));
-                break;
             }
         }
     }
@@ -220,7 +220,7 @@ pub(super) fn channels() -> io::Result<Vec<Row>> {
 }
 
 fn channel_rows(status: &Value) -> io::Result<Vec<Row>> {
-    use super::inventory::{read, row};
+    use super::inventory::row;
     let deployment = status["deployments"]
         .as_array()
         .and_then(|items| items.iter().find(|d| d["default"] == true))
@@ -241,15 +241,25 @@ fn channel_rows(status: &Value) -> io::Result<Vec<Row>> {
             .map(|(series, _)| series)
             .unwrap_or(origin)
     };
-    let mut rows = vec![match current {
-        Some(channel) => read("s.channel_current", channel),
-        None => read("s.channel_source", source_label),
-    }];
-    if let Some(target) = status["target"]["name"].as_str() {
-        rows.insert(0, read("s.os_target", target));
-    }
+    let mut rows = vec![
+        row(
+            "s.os_target",
+            status["target"]["name"].as_str().unwrap_or("—"),
+            Action::Caption,
+        ),
+        row(
+            "s.version",
+            deployment["version"].as_str().unwrap_or("—"),
+            Action::Caption,
+        ),
+        row(
+            "s.channel_current",
+            current.unwrap_or(source_label),
+            Action::Caption,
+        ),
+    ];
     if status["transaction"].is_object() {
-        rows.push(read("s.os_busy", "…"));
+        rows.push(row("s.os_busy", "…", Action::Caption));
         return Ok(rows);
     }
     for (key, channel) in [

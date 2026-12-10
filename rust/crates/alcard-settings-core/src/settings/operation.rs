@@ -130,6 +130,9 @@ impl Operation {
         authorize: impl Fn(&str) -> Command,
         interactive_terminal: bool,
     ) -> io::Result<Option<Command>> {
+        if matches!(self, Self::Reboot) {
+            return Ok(Some(authorize("/sbin/reboot")));
+        }
         if let Self::Boot(action) = self {
             let mut command = authorize(super::boot::CLIENT);
             command.args(action.args());
@@ -216,7 +219,7 @@ impl Operation {
                         .unwrap_or(alcard_l10n::Locale::En),
                 )?;
             }
-            Self::System(_) | Self::Boot(_) => return Err(invalid()),
+            Self::System(_) | Self::Boot(_) | Self::Reboot => return Err(invalid()),
         }
         Ok(())
     }

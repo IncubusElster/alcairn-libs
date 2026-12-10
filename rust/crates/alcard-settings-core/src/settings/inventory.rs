@@ -80,6 +80,61 @@ fn zero_or_rows(rows: Vec<Row>) -> Vec<Row> {
         rows
     }
 }
+fn device_names(output: &str) -> impl Iterator<Item = (&str, &str)> {
+    output
+        .lines()
+        .filter_map(|line| line.strip_prefix("Device ")?.split_once(' '))
+}
+
+fn bluetooth_groups(paired: &str, devices: &str) -> Vec<Row> {
+    let known: std::collections::BTreeMap<_, _> = device_names(paired).collect();
+    let mut rows = vec![row("s.bt_paired", "", Action::Caption)];
+    for (addr, name) in &known {
+        rows.push(row("", name, Action::Open(Page::BtDevice((*addr).into()))));
+    }
+    rows.push(row("s.bt_available", "", Action::Caption));
+    for (addr, name) in device_names(devices).filter(|(addr, _)| !known.contains_key(addr)) {
+        rows.push(row("", name, Action::Open(Page::BtDevice(addr.into()))));
+    }
+    rows
+}
+
+fn bluetooth_device(addr: &str, info: &str) -> Vec<Row> {
+    let property = |name: &str| info.lines().find_map(|l| l.trim().strip_prefix(name));
+    let paired = property("Paired: ") == Some("yes");
+    let connected = property("Connected: ") == Some("yes");
+    let op = |cmd| Operation::Bluetooth(cmd, addr.to_owned());
+    let mut rows = vec![read("s.device", property("Name: ").unwrap_or(addr))];
+    if connected {
+        rows.push(row(
+            "s.disconnect",
+            "",
+            Action::Apply(op("disconnect"), String::new()),
+        ));
+    }
+    if !paired {
+        rows.push(row(
+            "s.pair",
+            "",
+            Action::Confirm(op("pair"), String::new()),
+        ));
+    } else {
+        if !connected {
+            rows.push(row(
+                "s.activate",
+                "",
+                Action::Apply(op("connect"), String::new()),
+            ));
+        }
+        rows.push(row(
+            "s.forget",
+            "",
+            Action::Confirm(op("remove"), String::new()),
+        ));
+    }
+    rows
+}
+
 pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
     let session_file = if std::path::Path::new("/usr/lib/alcard/default-session").is_file() {
         "/usr/lib/alcard/default-session"
@@ -125,15 +180,6 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
                 read(
                     "s.user",
                     output("/usr/bin/id", &["-un"]).or_else(|_| output("/bin/id", &["-un"]))?,
-                ),
-                read(
-                    "home.session",
-                    match file(session_file).as_str() {
-                        "alcard-shell" => "Graphics",
-                        "labwc" => "Graphics Minimal",
-                        "console" => "Console",
-                        _ => "—",
-                    },
                 ),
                 read("s.alpine", file("/etc/alpine-release")),
                 read("s.kernel", file("/proc/sys/kernel/osrelease")),
@@ -357,52 +403,12 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
                     "",
                     Action::Apply(O::Bluetooth("scan", String::new()), String::new()),
                 ));
-                for line in bt(&["devices"])?.lines() {
-                    if let Some((addr, name)) =
-                        line.strip_prefix("Device ").and_then(|s| s.split_once(' '))
-                    {
-                        rows.push(row("", name, Action::Open(Page::BtDevice(addr.to_owned()))));
-                    }
-                }
+                let paired = bt(&["devices", "Paired"])?;
+                rows.extend(bluetooth_groups(&paired, &bt(&["devices"])?));
             }
             rows
         }
-        Page::BtDevice(addr) => {
-            let info = bt(&["info", addr])?;
-            let op = |cmd| O::Bluetooth(cmd, addr.clone());
-            let mut rows = vec![read("s.device", addr)];
-            for line in info.lines().map(str::trim).filter(|s| {
-                s.starts_with("Name:") || s.starts_with("Paired:") || s.starts_with("Connected:")
-            }) {
-                rows.push(read("", line));
-            }
-            if !info.lines().any(|s| s.trim() == "Paired: yes") {
-                rows.push(row(
-                    "s.pair",
-                    "",
-                    Action::Confirm(op("pair"), String::new()),
-                ));
-            }
-            let connected = info.lines().any(|s| s.trim() == "Connected: yes");
-            rows.push(row(
-                if connected {
-                    "s.disconnect"
-                } else {
-                    "s.activate"
-                },
-                "",
-                Action::Apply(
-                    op(if connected { "disconnect" } else { "connect" }),
-                    String::new(),
-                ),
-            ));
-            rows.push(row(
-                "s.forget",
-                "",
-                Action::Confirm(op("remove"), String::new()),
-            ));
-            rows
-        }
+        Page::BtDevice(addr) => bluetooth_device(addr, &bt(&["info", addr])?),
         Page::Appearance | Page::Power => preferences_rows(page)?,
         Page::Sound => {
             let outputs = sinks()?;

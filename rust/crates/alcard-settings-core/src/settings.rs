@@ -74,6 +74,7 @@ impl Page {
 #[derive(Clone, Debug)]
 pub enum Operation {
     Atomic(UpdateAction),
+    Reboot,
     Boot(BootAction),
     Access(access::Edit),
     System(&'static str),
@@ -90,6 +91,7 @@ pub enum Operation {
 }
 #[derive(Clone, Debug)]
 pub enum Action {
+    Caption,
     Read,
     Group(u8),
     Inline(access::Control),
