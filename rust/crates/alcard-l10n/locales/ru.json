@@ -228,6 +228,7 @@
   "s.filter": "Фильтр",
   "s.filter_nav": "7/Tab Фильтр · Enter Выбор · Esc Назад",
   "s.reboot_nav": "Enter Перезагрузить · Esc Позже",
+  "s.os_verifying": "Проверяем образ системы…",
   "s.os_updates": "Обновление системы",
   "s.os_bootloader": "Обновление U-Boot",
   "s.os_check": "Проверить обновления",

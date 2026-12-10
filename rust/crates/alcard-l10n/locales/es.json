@@ -228,6 +228,7 @@
   "s.filter": "Filtro",
   "s.filter_nav": "7/Tab Filtro · Enter Elegir · Esc Atrás",
   "s.reboot_nav": "Enter Reiniciar · Esc Luego",
+  "s.os_verifying": "Verificando la imagen del sistema…",
   "s.os_updates": "Actualizaciones del sistema",
   "s.os_bootloader": "Actualización de U-Boot",
   "s.os_check": "Buscar actualizaciones",
