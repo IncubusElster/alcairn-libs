@@ -168,6 +168,7 @@ fn transfer_percent(phase: Option<&str>, transfer: &Value) -> Option<u16> {
 fn progress_text(locale: Locale, phase: Option<&str>, transfer: &Value) -> String {
     let key = match phase {
         Some("Preparing bootloader update" | "Publishing boot entry") => "s.os_bootfiles",
+        Some("Rebooting") => "s.os_rebooting",
         Some("Verifying system image") => "s.os_verifying",
         Some("Checking release metadata") => "s.os_checking",
         Some("Downloading system content" | "Downloading APK packages") => "s.os_downloading",
