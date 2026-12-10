@@ -2,7 +2,7 @@
 
 The root Cargo workspace provides Alcard input actions, localization, the lock recovery journal and shared Settings operations. The graphical crate has its own workspace and lockfile. Application-specific Hello state and the setup protocol live with Hello.
 
-Run the source tests from the repository root. The UI additionally needs pkg-config and the xkbcommon development package. Its artwork feature enables PNG decoding.
+Run the source tests from the repository root. The UI additionally needs pkg-config and the xkbcommon development package. Its optional gamepad feature uses gilrs and needs the libudev development package on Linux. Its artwork feature enables PNG decoding.
 
 ```sh
 cargo test --locked --workspace --all-features

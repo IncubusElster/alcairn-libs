@@ -17,5 +17,9 @@ alcard-settings-core = { path = "../alcard-settings-core" }
 png = { version = "=0.18.1", optional = true }
 libc = { version = "0.2", optional = true }
 
+gilrs = { version = "0.11", optional = true }
+alcard-input = { path = "../alcard-input", optional = true }
+
 [features]
+gamepad = ["dep:gilrs", "dep:alcard-input"]
 artwork = ["dep:png", "dep:libc"]
