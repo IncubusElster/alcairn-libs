@@ -45,7 +45,6 @@ impl Operation {
             Self::Radio if matches!(value, "on" | "off") => vec!["radio", "wifi", value],
             Self::ActivateDevice(iface) => vec!["device", "connect", iface],
             Self::Disconnect(iface) => vec!["device", "disconnect", iface],
-            Self::Wifi { iface, ssid } => vec!["device", "wifi", "connect", ssid, "ifname", iface],
             Self::Profile { uuid, field } => {
                 let modify = |props: &[&'a str]| {
                     let mut args = vec!["connection", "modify", "uuid", uuid.as_str()];
@@ -145,16 +144,32 @@ impl Operation {
             command.args(["--setting", key, value]);
             return Ok(Some(command));
         }
-        if !interactive_terminal && matches!(self, Self::Wifi { .. }) {
-            return Ok(None);
-        }
         let permissions: &[&str] = match self {
             Self::Radio => &["enable-disable-wifi"],
-            Self::Wifi { .. } => &["network-control", "settings.modify.system"],
+            // Both frontends use the scoped D-Bus agent, never an elevated nmcli prompt.
+            Self::Wifi { .. } => return Ok(None),
             Self::Disconnect(_) | Self::ActivateDevice(_) | Self::Profile { field: "up", .. } => {
                 &["network-control"]
             }
-            Self::Profile { .. } => &["settings.modify.system"],
+            Self::Profile { uuid, .. } => {
+                let owner = network::profile_owner()?;
+                let Some(owner) = owner else { return Ok(None) };
+                let acl = nm(&[
+                    "--escape",
+                    "no",
+                    "-g",
+                    "connection.permissions",
+                    "connection",
+                    "show",
+                    "uuid",
+                    uuid,
+                ])?;
+                if super::services::personal_profile(&acl, &owner) {
+                    &["settings.modify.own"]
+                } else {
+                    &["settings.modify.system"]
+                }
+            }
             _ => return Ok(None),
         };
         if network_admin(permissions) {

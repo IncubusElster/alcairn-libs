@@ -1,6 +1,6 @@
 //! Read current system/service state into the shared settings row model.
 use super::{
-    services::{bt, file, network_admin, nm, output, sinks},
+    services::{bt, file, nm, output, sinks},
     Action, Operation, Page, Row, SINK, WP,
 };
 use crate::{
@@ -138,6 +138,39 @@ fn bluetooth_device(addr: &str, info: &str) -> Vec<Row> {
         ));
     }
     rows
+}
+
+fn wifi_rows(iface: &str, text: &str) -> Vec<Row> {
+    use Operation as O;
+    let mut seen = std::collections::HashSet::new();
+    zero_or_rows(
+        text.lines()
+            .map(network::fields)
+            .filter_map(|f| {
+                let [ssid, security, signal] = f.as_slice() else {
+                    return None;
+                };
+                if !network::valid_ssid(ssid) || !seen.insert(ssid.clone()) {
+                    return None;
+                }
+                let op = O::Wifi {
+                    iface: iface.into(),
+                    ssid: ssid.clone(),
+                };
+                let action = if security.is_empty()
+                    || security == "--"
+                    || security
+                        .split_whitespace()
+                        .any(|kind| matches!(kind, "OWE" | "OWE-TM" | "802.1X"))
+                {
+                    Action::Confirm(op, String::new())
+                } else {
+                    Action::Password(op)
+                };
+                Some(row("", format!("{ssid} · {signal}% {security}"), action))
+            })
+            .collect(),
+    )
 }
 
 pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
@@ -305,32 +338,7 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
             rows
         }
         Page::Wifi(iface) => {
-            let privileged = network_admin(&["network-control", "settings.modify.system"]);
-            let text = network::scan_fields(iface, "SSID,SECURITY,SIGNAL")?;
-            let mut seen = std::collections::HashSet::new();
-            zero_or_rows(
-                text.lines()
-                    .map(network::fields)
-                    .filter_map(|f| {
-                        let [ssid, security, signal] = f.as_slice() else {
-                            return None;
-                        };
-                        if !network::valid_ssid(ssid) || !seen.insert(ssid.clone()) {
-                            return None;
-                        }
-                        let op = O::Wifi {
-                            iface: iface.clone(),
-                            ssid: ssid.clone(),
-                        };
-                        let action = if privileged || security.is_empty() || security == "--" {
-                            Action::Confirm(op, String::new())
-                        } else {
-                            Action::Password(op)
-                        };
-                        Some(row("", format!("{ssid} · {signal}% {security}"), action))
-                    })
-                    .collect(),
-            )
+            wifi_rows(iface, &network::scan_fields(iface, "SSID,SECURITY,SIGNAL")?)
         }
         Page::Device(iface) => {
             let mut rows = vec![
@@ -538,3 +546,7 @@ fn preferences_rows(page: &Page) -> io::Result<Vec<Row>> {
 #[cfg(test)]
 #[path = "../unit_tests/bluetooth.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../unit_tests/wifi.rs"]
+mod wifi_tests;

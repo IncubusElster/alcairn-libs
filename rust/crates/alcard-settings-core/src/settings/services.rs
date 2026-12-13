@@ -64,6 +64,12 @@ pub(super) fn sinks() -> io::Result<Vec<(String, String)>> {
         .collect())
 }
 
+// nmcli displays a single user ACL with or without the reserved final colon.
+pub(super) fn personal_profile(acl: &str, owner: &str) -> bool {
+    acl.strip_prefix("user:")
+        .is_some_and(|user| user.strip_suffix(':').unwrap_or(user) == owner)
+}
+
 pub(super) fn network_admin(required: &[&str]) -> bool {
     if unsafe { libc::geteuid() } == 0 {
         return false;

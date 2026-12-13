@@ -9,6 +9,26 @@ mod activation;
 
 pub const NMCLI: &str = "/usr/bin/nmcli";
 
+// Hello runs as root before the first login. Ordinary Settings must never
+// fall back to a system-wide profile when account lookup fails.
+pub(crate) fn profile_owner() -> io::Result<Option<String>> {
+    if unsafe { libc::geteuid() } == 0 {
+        return Ok(None);
+    }
+    let id = Command::new("/usr/bin/id").arg("-un").output()?;
+    let name = std::str::from_utf8(&id.stdout).unwrap_or("").trim_end();
+    if !id.status.success()
+        || name.is_empty()
+        || name.contains(':')
+        || name.chars().any(char::is_control)
+    {
+        return Err(io::Error::other(
+            "Cannot identify NetworkManager profile owner",
+        ));
+    }
+    Ok(Some(name.to_owned()))
+}
+
 pub fn query(args: &[&str]) -> io::Result<String> {
     let out = Command::new(NMCLI)
         .env("LC_ALL", "C")

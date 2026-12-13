@@ -291,6 +291,20 @@ impl Manager {
     ) -> zbus::fdo::Result<(OwnedObjectPath, OwnedObjectPath)> {
         assert_eq!(device.as_str(), DEV);
         assert_eq!(specific_object.as_str(), ACCESS_POINT);
+        let acl = connection["connection"].get("permissions");
+        if unsafe { libc::geteuid() } == 0 {
+            assert!(acl.is_none(), "Hello creates a system profile");
+        } else {
+            let name = std::process::Command::new("/usr/bin/id")
+                .arg("-un")
+                .output()
+                .unwrap();
+            let name = std::str::from_utf8(&name.stdout).unwrap().trim();
+            assert_eq!(
+                Vec::<String>::try_from(acl.unwrap().try_clone().unwrap()).unwrap(),
+                [format!("user:{name}:")]
+            );
+        }
         self.activate(conn, connection, None)
             .await
             .map(|active| (object(SAVED), active))
@@ -835,6 +849,14 @@ fn lifecycle() {
             },
         ),
         (
+            "password cannot select an open access point with the same SSID",
+            Case {
+                encrypted: false,
+                saved: false,
+                ..Case::default()
+            },
+        ),
+        (
             "permission denied before activation",
             Case {
                 denied: true,
@@ -863,6 +885,11 @@ fn lifecycle() {
         .unwrap_err();
         if case.denied {
             assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
+        }
+        if !case.encrypted {
+            assert_eq!(error.kind(), io::ErrorKind::NotFound);
+            assert!(peer.shared.state.lock().unwrap().agent.is_none());
+            continue;
         }
         if case.denied || case.reused {
             assert!(peer.shared.state.lock().unwrap().deactivated.is_empty());

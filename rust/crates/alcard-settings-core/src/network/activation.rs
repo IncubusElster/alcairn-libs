@@ -299,6 +299,10 @@ impl AccessPoint {
     fn private(&self) -> bool {
         number(&self.properties, "Flags").unwrap_or(0) & 1 != 0
     }
+    fn accepts_password(&self) -> bool {
+        let flags = self.security_flags();
+        flags & (0x100 | 0x400) != 0 || (flags == 0 && self.private())
+    }
     fn matches(&self, profile: &Settings, ssid: &str) -> bool {
         let Some(wifi) = profile.get(WIRELESS) else {
             return false;
@@ -605,6 +609,16 @@ async fn connect_on_connection(
             });
         }
     }
+    // A stronger open AP or an old open profile can share the requested SSID.
+    if control.secret.lock().unwrap().is_some() {
+        points.retain(AccessPoint::accepts_password);
+        if points.is_empty() {
+            return Err(io::Error::new(
+                io::ErrorKind::NotFound,
+                "No matching Wi-Fi access point accepts a password",
+            ));
+        }
+    }
     points.sort_by_key(|ap| {
         std::cmp::Reverse(
             ap.properties
@@ -628,7 +642,14 @@ async fn connect_on_connection(
             io::Error::new(io::ErrorKind::NotFound, "Wi-Fi access point disappeared")
         })?;
         let uuid = std::fs::read_to_string("/proc/sys/kernel/random/uuid")?;
-        let profile = ap.new_profile(ssid, uuid.trim())?;
+        let mut profile = ap.new_profile(ssid, uuid.trim())?;
+        if let Some(owner) = super::profile_owner()? {
+            profile.get_mut("connection").ok_or_else(malformed)?.insert(
+                "permissions".into(),
+                OwnedVariant::try_from(zbus::Variant::from(vec![format!("user:{owner}:")]))
+                    .map_err(bus_error)?,
+            );
+        }
         (None, profile, ap)
     };
     let uuid = profile
