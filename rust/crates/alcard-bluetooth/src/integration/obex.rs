@@ -3,7 +3,7 @@ use super::*;
 use std::{
     io::{BufRead, BufReader},
     process::{Child, Command, Stdio},
-    sync::{atomic::AtomicUsize, Arc},
+    sync::{atomic::AtomicUsize, Arc, Mutex},
 };
 use zbus::{interface, Variant};
 const SESSION: &str = "/org/bluez/obex/client/session0";
@@ -15,17 +15,31 @@ impl Drop for Bus {
         let _ = self.0.wait();
     }
 }
-struct Manager(Arc<AtomicUsize>);
+#[derive(Debug, zbus::DBusError)]
+#[zbus(prefix = "org.bluez.obex.Error")]
+enum Failure {
+    Failed(String),
+}
+struct Manager(Arc<AtomicUsize>, Arc<Mutex<Vec<Option<u8>>>>);
 #[interface(name = "org.bluez.obex.Client1")]
 impl Manager {
-    fn create_session(&self, destination: String, options: Props) -> OwnedObjectPath {
+    fn create_session(
+        &self,
+        destination: String,
+        options: Props,
+    ) -> std::result::Result<OwnedObjectPath, Failure> {
         assert_eq!(destination, crate::tests::device().address);
         assert_eq!(string(&options, "Target"), Some("opp"));
         assert_eq!(
             string(&options, "Source"),
             Some(crate::tests::device().source.as_str())
         );
-        SESSION.try_into().unwrap()
+        let channel = options.get("Channel").map(|v| u8::try_from(v).unwrap());
+        self.1.lock().unwrap().push(channel);
+        if channel == Some(18) {
+            return Err(Failure::Failed("stale SDP record".into()));
+        }
+        Ok(SESSION.try_into().unwrap())
     }
     fn remove_session(&self, path: OwnedObjectPath) {
         assert_eq!(path.as_str(), SESSION);
@@ -87,17 +101,23 @@ fn object_push_tracks_early_completion_failure_cancel_and_cleanup() {
     let builder =
         || zbus::connection::Builder::address(addr.trim()).method_timeout(Duration::from_secs(3));
     let calls = Arc::new(AtomicUsize::new(0));
+    let channels = Arc::new(Mutex::new(Vec::new()));
     let _peer = zbus::block_on(
         builder()
             .name("org.bluez.obex")
-            .serve_at(ROOT, Manager(calls.clone()))
+            .serve_at(ROOT, Manager(calls.clone(), channels.clone()))
             .serve_at(SESSION, ObjectPush)
             .serve_at(FILE, Transfer(calls.clone()))
             .build(),
     )
     .unwrap();
     let push = zbus::block_on(async {
-        Push::on_bus(builder().build().await.unwrap(), &crate::tests::device()).await
+        Push::on_bus(
+            builder().build().await.unwrap(),
+            &crate::tests::device(),
+            Some(14),
+        )
+        .await
     })
     .unwrap();
     let cancel = AtomicBool::new(false);
@@ -117,4 +137,27 @@ fn object_push_tracks_early_completion_failure_cancel_and_cleanup() {
     assert_eq!(calls.load(Ordering::SeqCst), 1);
     drop(push);
     assert_eq!(calls.load(Ordering::SeqCst), 2);
+    assert_eq!(*channels.lock().unwrap(), [Some(14)]);
+    for channel in [Some(18), None] {
+        let push = zbus::block_on(async {
+            Push::on_bus(
+                builder().build().await.unwrap(),
+                &crate::tests::device(),
+                channel,
+            )
+            .await
+        })
+        .unwrap();
+        drop(push);
+    }
+    assert_eq!(*channels.lock().unwrap(), [Some(14), Some(18), None, None]);
+}
+
+#[test]
+fn only_valid_rfcomm_channels_override_default_transport() {
+    assert_eq!(parse_channel(b"1\n"), Some(1));
+    assert_eq!(parse_channel(b"30\n"), Some(30));
+    for value in ["0", "31", "4097", "", "-1", "7\n8", "channel: 5"] {
+        assert_eq!(parse_channel(value.as_bytes()), None);
+    }
 }

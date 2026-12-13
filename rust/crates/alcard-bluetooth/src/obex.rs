@@ -1,13 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use super::*;
 use futures_lite::{future::poll_once, StreamExt};
-use std::{path::Path, time::Instant};
+use std::{path::Path, process::Command, time::Instant};
 use zbus::{MatchRule, MessageStream};
 
 const ROOT: &str = "/org/bluez/obex";
 const CLIENT: &str = "org.bluez.obex.Client1";
 const TRANSFER: &str = "org.bluez.obex.Transfer1";
 const PUSH: &str = "org.bluez.obex.ObjectPush1";
+
+// Some controllers reset during sustained ERTM transfers. Ask for the
+// recipient's Object Push RFCOMM channel before BlueZ chooses a transport.
+// The optional helper bounds SDP discovery and runs without privileges.
+fn parse_channel(output: &[u8]) -> Option<u8> {
+    let n = std::str::from_utf8(output).ok()?.trim().parse().ok()?;
+    (1..=30).contains(&n).then_some(n)
+}
+
+fn opp_channel(device: &Device) -> Option<u8> {
+    let result = Command::new("/usr/libexec/alcard/opp-channel")
+        .args([&device.source, &device.address])
+        .output()
+        .ok()?;
+    if !result.status.success() {
+        return None;
+    }
+    parse_channel(&result.stdout)
+}
 
 pub struct Push {
     conn: Connection,
@@ -16,34 +35,50 @@ pub struct Push {
 }
 impl Push {
     pub fn open(device: &Device) -> Result<Self> {
+        let channel = opp_channel(device);
         zbus::block_on(async {
             let conn = zbus::connection::Builder::session()
                 .method_timeout(Duration::from_secs(25))
                 .build()
                 .await
                 .map_err(|_| Error::Unavailable)?;
-            Self::on_bus(conn, device).await
+            Self::on_bus(conn, device, channel).await
         })
     }
-    async fn on_bus(conn: Connection, device: &Device) -> Result<Self> {
+    async fn on_bus(conn: Connection, device: &Device, channel: Option<u8>) -> Result<Self> {
         let owner = owner(&conn, "org.bluez.obex")
             .await
             .map_err(|_| Error::Unavailable)?;
-        let options = HashMap::from([
+        let mut options = HashMap::from([
             ("Target", zbus::Variant::from("opp")),
             ("Source", zbus::Variant::from(device.source.as_str())),
         ]);
-        let session = conn
-            .call_method(
-                Some(owner.as_str()),
-                ROOT,
-                Some(CLIENT),
-                "CreateSession",
-                &(device.address.as_str(), options),
-            )
-            .await
-            .and_then(|r| r.body().deserialize())
-            .map_err(|_| Error::Connect)?;
+        if let Some(channel) = channel {
+            options.insert("Channel", zbus::Variant::from(channel));
+        }
+        let session = loop {
+            let reply = conn
+                .call_method(
+                    Some(owner.as_str()),
+                    ROOT,
+                    Some(CLIENT),
+                    "CreateSession",
+                    &(device.address.as_str(), &options),
+                )
+                .await;
+            match reply {
+                Ok(r) => break r.body().deserialize().map_err(|_| Error::Connect)?,
+                // A stale channel can fail before transfer. Let BlueZ discover
+                // the service once. Never replay SendFile after an error.
+                Err(zbus::Error::MethodError(name, ..))
+                    if name.as_str() == "org.bluez.obex.Error.Failed"
+                        && options.remove("Channel").is_some() =>
+                {
+                    continue
+                }
+                Err(_) => return Err(Error::Connect),
+            }
+        };
         Ok(Self {
             conn,
             owner,
