@@ -2,6 +2,8 @@
 resolver = "2"
 members = [
     "rust/crates/alcard-input",
+    "rust/crates/alcard-bluetooth",
+    "rust/crates/alcard-share",
     "rust/crates/alcard-l10n",
     "rust/crates/alcard-lock-state",
     "rust/crates/alcard-settings-core",

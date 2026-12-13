@@ -1,0 +1,12 @@
+[package]
+name = "alcard-share"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+alcard-bluetooth = { path = "../alcard-bluetooth" }
+rustix = { version = "1", features = ["fs"] }
+tempfile = "3"
+zip = { version = "9.8.1", default-features = false }

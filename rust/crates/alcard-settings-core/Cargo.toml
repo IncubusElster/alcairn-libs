@@ -15,17 +15,13 @@ rustix = { version = "1", features = ["fs"] }
 libc = "0.2.191"
 
 [features]
-pairing = ["dep:async-channel", "dep:futures-lite"]
+pairing = ["dep:alcard-bluetooth"]
 
 [dependencies.zbus]
 version = "6.6"
 default-features = false
 features = ["default-rt", "service", "proxy"]
 
-[dependencies.async-channel]
-version = "2"
-optional = true
-
-[dependencies.futures-lite]
-version = "2"
+[dependencies.alcard-bluetooth]
+path = "../alcard-bluetooth"
 optional = true
