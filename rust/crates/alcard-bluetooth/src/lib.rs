@@ -101,9 +101,16 @@ fn recipients(all: Objects, adapter: &str, source: &str) -> Vec<Device> {
             .unwrap_or_default();
         let opp = services.iter().any(|x| x.eq_ignore_ascii_case(OPP));
         let icon = string(&p, "Icon").unwrap_or_default();
+        // Bluetooth Class of Device major classes 4/5 are audio/video
+        // and peripherals. An explicit OPP service takes precedence.
+        let accessory = p
+            .get("Class")
+            .and_then(|v| u32::try_from(v).ok())
+            .is_some_and(|class| matches!((class >> 8) & 0x1f, 4 | 5));
         if flag(&p, "Blocked")
             || (!opp
-                && (flag(&p, "ServicesResolved")
+                && (accessory
+                    || flag(&p, "ServicesResolved")
                     || icon.starts_with("audio-")
                     || icon.starts_with("input-")
                     || icon == "video-display"

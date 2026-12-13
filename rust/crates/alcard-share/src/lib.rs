@@ -43,6 +43,7 @@ pub enum Decision {
 }
 pub enum Event {
     Connecting,
+    Waiting,
     File {
         index: usize,
         name: String,
@@ -110,6 +111,7 @@ fn run<S: Session>(
                 }
                 check(cancel)?;
                 item.check()?;
+                notify(Event::Waiting);
                 session.as_ref().unwrap().send(&item.path, cancel, |n| {
                     notify(Event::Progress(n.min(item.len)))
                 })
