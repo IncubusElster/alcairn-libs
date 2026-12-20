@@ -1,7 +1,7 @@
 //! Read current system/service state into the shared settings row model.
 use super::{
     services::{bt, file, nm, output, sinks},
-    Action, Operation, Page, Row, SINK, WP,
+    Action, Adjustment, Operation, Page, Row, SINK, WP,
 };
 use crate::{
     network,
@@ -365,7 +365,11 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
                 return Ok(vec![read("s.no_output", "")]);
             }
             if let Ok((level, muted)) = volume() {
-                rows.push(row("s.volume", "", Action::Volume(level)));
+                rows.push(row(
+                    "s.volume",
+                    "",
+                    Action::Adjust(Adjustment::Volume, level.into()),
+                ));
                 rows.push(toggle("s.mute", muted, O::Mute));
             }
             let default = output(WP, &["inspect", SINK])
@@ -436,14 +440,12 @@ fn preferences_rows(page: &Page) -> io::Result<Vec<Row>> {
         return Ok(rows);
     }
     let mut rows = Vec::new();
-    if let Ok(data) = output("/usr/bin/brightnessctl", &["-c", "backlight", "-m", "info"]) {
-        if let Some(level) = data.split(',').nth(3) {
-            rows.push(edit(
-                "s.brightness",
-                level.trim_end_matches('%'),
-                Operation::System("brightness"),
-            ));
-        }
+    if let Ok(level) = super::adjustment::brightness() {
+        rows.push(row(
+            "s.brightness",
+            "",
+            Action::Adjust(Adjustment::Brightness, level),
+        ));
     }
     if let Ok(power) = fs::read_dir("/sys/class/power_supply") {
         for entry in power.flatten() {
@@ -459,33 +461,19 @@ fn preferences_rows(page: &Page) -> io::Result<Vec<Row>> {
             rows.push(read("s.unavailable", err));
             return Ok(rows);
         }
-        rows.extend([
-            edit(
-                "s.lock",
-                prefs.idle.lock_after_seconds,
-                P(Some("idle"), "lock_after_seconds"),
-            ),
-            edit(
-                "s.screenoff",
-                prefs.idle.screen_off_after_seconds,
-                P(Some("idle"), "screen_off_after_seconds"),
-            ),
-            edit(
-                "s.low",
-                prefs.battery.low_percent,
-                P(Some("battery"), "low_percent"),
-            ),
-            edit(
-                "s.critical",
-                prefs.battery.critical_percent,
-                P(Some("battery"), "critical_percent"),
-            ),
-            toggle(
-                "s.suspend",
-                prefs.battery.suspend_on_critical,
-                P(Some("battery"), "suspend_on_critical"),
-            ),
-        ]);
+        for (key, control) in [
+            ("s.lock", Adjustment::Lock),
+            ("s.screenoff", Adjustment::ScreenOff),
+            ("s.low", Adjustment::Low),
+            ("s.critical", Adjustment::Critical),
+        ] {
+            rows.push(row(key, "", Action::Adjust(control, control.value(&prefs))));
+        }
+        rows.push(toggle(
+            "s.suspend",
+            prefs.battery.suspend_on_critical,
+            P(Some("battery"), "suspend_on_critical"),
+        ));
     }
     Ok(zero_or_rows(rows))
 }

@@ -7,7 +7,7 @@ use std::{
 };
 
 const MAX_CONFIG_BYTES: u64 = 16 * 1024;
-const MAX_IDLE_SECONDS: u32 = 24 * 60 * 60;
+pub(crate) const MAX_IDLE_SECONDS: u32 = 24 * 60 * 60;
 
 /// Low-charge notifications are enabled by default. Suspending a session is
 /// opt-in and is only a request to the Shell's existing guarded sleep path.

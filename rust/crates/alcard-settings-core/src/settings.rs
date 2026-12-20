@@ -7,7 +7,9 @@ mod flatpak;
 pub use flatpak::InstalledRef;
 mod inventory;
 pub use atomic::{factory_target, UpdateAction};
+mod adjustment;
 mod operation;
+pub use adjustment::Adjustment;
 mod services;
 
 pub use inventory::{installed_timezones, refresh_networks, rows};
@@ -90,7 +92,7 @@ pub enum Operation {
 }
 #[derive(Clone, Debug)]
 pub enum Action {
-    Volume(u16),
+    Adjust(Adjustment, u32),
     Caption,
     Connected {
         iface: String,
