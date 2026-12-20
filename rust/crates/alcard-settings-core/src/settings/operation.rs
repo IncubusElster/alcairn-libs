@@ -44,7 +44,9 @@ impl Operation {
         Ok(match self {
             Self::Radio if matches!(value, "on" | "off") => vec!["radio", "wifi", value],
             Self::ActivateDevice(iface) => vec!["device", "connect", iface],
-            Self::Disconnect(iface) => vec!["device", "disconnect", iface],
+            // Bind confirmation to the activation seen by the user, even if
+            // NetworkManager has since connected this device to another profile.
+            Self::Disconnect { active_path } => vec!["connection", "down", "apath", active_path],
             Self::Profile { uuid, field } => {
                 let modify = |props: &[&'a str]| {
                     let mut args = vec!["connection", "modify", "uuid", uuid.as_str()];
@@ -148,9 +150,9 @@ impl Operation {
             Self::Radio => &["enable-disable-wifi"],
             // Both frontends use the scoped D-Bus agent, never an elevated nmcli prompt.
             Self::Wifi { .. } => return Ok(None),
-            Self::Disconnect(_) | Self::ActivateDevice(_) | Self::Profile { field: "up", .. } => {
-                &["network-control"]
-            }
+            Self::Disconnect { .. }
+            | Self::ActivateDevice(_)
+            | Self::Profile { field: "up", .. } => &["network-control"],
             Self::Profile { uuid, .. } => {
                 let owner = network::profile_owner()?;
                 let Some(owner) = owner else { return Ok(None) };
@@ -196,7 +198,10 @@ impl Operation {
                 reload_shell();
             }
             Self::Wifi { iface, ssid } => network::connect(iface, ssid, value)?,
-            Self::Radio | Self::Disconnect(_) | Self::ActivateDevice(_) | Self::Profile { .. } => {
+            Self::Radio
+            | Self::Disconnect { .. }
+            | Self::ActivateDevice(_)
+            | Self::Profile { .. } => {
                 nm(&self.network_args(value)?)?;
             }
             Self::Bluetooth(cmd, addr) => {

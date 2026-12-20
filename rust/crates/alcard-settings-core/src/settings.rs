@@ -10,7 +10,7 @@ pub use atomic::{factory_target, UpdateAction};
 mod operation;
 mod services;
 
-pub use inventory::{installed_timezones, rows};
+pub use inventory::{installed_timezones, refresh_networks, rows};
 pub use operation::reload_shell;
 
 pub const BT: &str = "/usr/bin/bluetoothctl";
@@ -32,7 +32,7 @@ pub enum Page {
     Layouts,
     Clock,
     Network,
-    Wifi(String),
+    NetworkMenu { uuid: String, wifi: bool },
     Device(String),
     Profiles,
     Profile(String),
@@ -59,7 +59,7 @@ impl Page {
             Self::Layouts => "s.layouts",
             Self::Clock => "step.time",
             Self::Network => "step.network",
-            Self::Wifi(_) => "s.nearby",
+            Self::NetworkMenu { .. } => "s.net_actions",
             Self::Device(_) => "s.interface",
             Self::Profiles => "s.profiles",
             Self::Profile(_) => "s.profile",
@@ -81,7 +81,7 @@ pub enum Operation {
     Preference(Option<&'static str>, &'static str),
     Radio,
     Wifi { iface: String, ssid: String },
-    Disconnect(String),
+    Disconnect { active_path: String },
     ActivateDevice(String),
     Profile { uuid: String, field: &'static str },
     Bluetooth(&'static str, String),
@@ -92,6 +92,12 @@ pub enum Operation {
 #[derive(Clone, Debug)]
 pub enum Action {
     Caption,
+    Connected {
+        iface: String,
+        uuid: String,
+        active_path: String,
+        wifi: bool,
+    },
     Read,
     Group(u8),
     Inline(access::Control),

@@ -140,38 +140,8 @@ fn bluetooth_device(addr: &str, info: &str) -> Vec<Row> {
     rows
 }
 
-fn wifi_rows(iface: &str, text: &str) -> Vec<Row> {
-    use Operation as O;
-    let mut seen = std::collections::HashSet::new();
-    zero_or_rows(
-        text.lines()
-            .map(network::fields)
-            .filter_map(|f| {
-                let [ssid, security, signal] = f.as_slice() else {
-                    return None;
-                };
-                if !network::valid_ssid(ssid) || !seen.insert(ssid.clone()) {
-                    return None;
-                }
-                let op = O::Wifi {
-                    iface: iface.into(),
-                    ssid: ssid.clone(),
-                };
-                let action = if security.is_empty()
-                    || security == "--"
-                    || security
-                        .split_whitespace()
-                        .any(|kind| matches!(kind, "OWE" | "OWE-TM" | "802.1X"))
-                {
-                    Action::Confirm(op, String::new())
-                } else {
-                    Action::Password(op)
-                };
-                Some(row("", format!("{ssid} · {signal}% {security}"), action))
-            })
-            .collect(),
-    )
-}
+mod networks;
+pub use networks::refresh_networks;
 
 pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
     let session_file = if std::path::Path::new("/usr/lib/alcard/default-session").is_file() {
@@ -308,57 +278,22 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
                 ),
             ]
         }
-        Page::Network => {
-            let devices = network::devices()?;
-            let mut rows = vec![open(Page::Profiles)];
-            if devices.iter().any(|d| d[1] == "wifi") {
-                rows.push(toggle(
-                    "s.radio",
-                    nm(&["radio", "wifi"])? == "enabled",
-                    O::Radio,
-                ));
-            }
-            for d in devices
-                .iter()
-                .filter(|d| matches!(d[1].as_str(), "ethernet" | "wifi"))
-            {
-                rows.push(row(
-                    "s.interface",
-                    format!("{} · {} · {} {}", d[0], d[1], d[2], d[3]),
-                    Action::Open(Page::Device(d[0].clone())),
-                ));
-                if d[1] == "wifi" && d[2] != "unmanaged" {
-                    rows.push(row(
-                        "s.nearby",
-                        &d[0],
-                        Action::Open(Page::Wifi(d[0].clone())),
-                    ));
-                }
-            }
-            rows
-        }
-        Page::Wifi(iface) => {
-            wifi_rows(iface, &network::scan_fields(iface, "SSID,SECURITY,SIGNAL")?)
-        }
+        Page::Network => networks::list(false)?,
+        Page::NetworkMenu { uuid, wifi } => networks::actions(uuid, *wifi)?,
         Page::Device(iface) => {
-            let mut rows = vec![
-                row(
-                    "s.activate",
-                    iface,
-                    Action::Apply(O::ActivateDevice(iface.clone()), String::new()),
-                ),
-                row(
-                    "s.disconnect",
-                    iface,
-                    Action::Confirm(O::Disconnect(iface.clone()), String::new()),
-                ),
-            ];
+            let mut rows = Vec::new();
             for line in nm(&["-t", "-f", "GENERAL,IP4,IP6", "device", "show", iface])?.lines() {
                 let f = network::fields(line);
                 if f.len() == 2 && !f[1].is_empty() {
                     rows.push(read("", format!("{} {}", f[0], f[1])));
                 }
             }
+            // Keep useful addresses above the driver's long GENERAL section.
+            rows.sort_by_key(|r| match r.value.split_once(' ').map(|(key, _)| key) {
+                Some("GENERAL.CONNECTION" | "GENERAL.DEVICE") => 0,
+                Some(key) if key.starts_with("IP4.") || key.starts_with("IP6.") => 1,
+                _ => 2,
+            });
             rows
         }
         Page::Profiles => zero_or_rows(
@@ -546,7 +481,3 @@ fn preferences_rows(page: &Page) -> io::Result<Vec<Row>> {
 #[cfg(test)]
 #[path = "../unit_tests/bluetooth.rs"]
 mod tests;
-
-#[cfg(test)]
-#[path = "../unit_tests/wifi.rs"]
-mod wifi_tests;

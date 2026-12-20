@@ -49,3 +49,15 @@ fn ready_reboot_uses_the_update_client_in_both_frontends() {
         );
     }
 }
+
+#[test]
+fn disconnect_targets_the_captured_activation() {
+    let path = "/org/freedesktop/NetworkManager/ActiveConnection/57";
+    let op = Operation::Disconnect {
+        active_path: path.into(),
+    };
+    assert_eq!(
+        op.network_args("").unwrap(),
+        ["connection", "down", "apath", path]
+    );
+}
