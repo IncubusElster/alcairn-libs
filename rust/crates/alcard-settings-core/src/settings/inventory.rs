@@ -364,15 +364,9 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
             if outputs.is_empty() {
                 return Ok(vec![read("s.no_output", "")]);
             }
-            if let Ok(volume) = output(WP, &["get-volume", SINK]) {
-                if let Some(level) = volume
-                    .strip_prefix("Volume: ")
-                    .and_then(|v| v.split_whitespace().next())
-                    .and_then(|v| v.parse::<f32>().ok())
-                {
-                    rows.push(edit("s.volume", (level * 100.).round(), O::Volume));
-                    rows.push(toggle("s.mute", volume.contains("[MUTED]"), O::Mute));
-                }
+            if let Ok((level, muted)) = volume() {
+                rows.push(row("s.volume", "", Action::Volume(level)));
+                rows.push(toggle("s.mute", muted, O::Mute));
             }
             let default = output(WP, &["inspect", SINK])
                 .unwrap_or_default()
@@ -393,6 +387,24 @@ pub fn rows(page: &Page) -> io::Result<Vec<Row>> {
         }
     })
 }
+pub(super) fn volume() -> io::Result<(u16, bool)> {
+    parse_volume(&output(WP, &["get-volume", SINK])?)
+}
+
+fn parse_volume(text: &str) -> io::Result<(u16, bool)> {
+    let level = text
+        .strip_prefix("Volume: ")
+        .and_then(|v| v.split_whitespace().next())
+        .and_then(|v| v.parse::<f32>().ok())
+        .filter(|v| v.is_finite() && *v >= 0.)
+        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid wpctl volume"))?;
+    Ok(((level * 100.).round() as u16, text.contains("[MUTED]")))
+}
+
+#[cfg(test)]
+#[path = "../unit_tests/volume.rs"]
+mod volume_tests;
+
 fn preferences_rows(page: &Page) -> io::Result<Vec<Row>> {
     let shell = Path::new("/usr/bin/alcard-shell").is_file();
     let source = ConfigSource::from_environment(Overrides::default());

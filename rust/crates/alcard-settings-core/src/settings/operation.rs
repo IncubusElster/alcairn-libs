@@ -14,6 +14,14 @@ use std::{
     process::{Command, Stdio},
 };
 
+// Relative changes use the live sink level, including changes made in Shell
+// after Settings opened. Read back the actual level without reloading all sinks.
+pub fn step_volume(increase: bool) -> io::Result<u16> {
+    let delta = if increase { "5%+" } else { "5%-" };
+    output(WP, &["set-volume", SINK, delta, "--limit", "1.0"])?;
+    super::inventory::volume().map(|(level, _)| level)
+}
+
 fn admin_command(program: &str) -> Command {
     if unsafe { libc::geteuid() } == 0 {
         return Command::new(program);
@@ -211,12 +219,6 @@ impl Operation {
                     "connect" | "disconnect" | "remove" => bt(&[cmd, addr])?,
                     _ => return Err(invalid()),
                 };
-            }
-            Self::Volume => {
-                if !value.parse::<u8>().is_ok_and(|n| n <= 100) {
-                    return Err(invalid());
-                }
-                output(WP, &["set-volume", SINK, &format!("{value}%")])?;
             }
             Self::Mute => {
                 output(

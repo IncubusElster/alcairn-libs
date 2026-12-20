@@ -11,7 +11,7 @@ mod operation;
 mod services;
 
 pub use inventory::{installed_timezones, refresh_networks, rows};
-pub use operation::reload_shell;
+pub use operation::{reload_shell, step_volume};
 
 pub const BT: &str = "/usr/bin/bluetoothctl";
 const WP: &str = "/usr/bin/wpctl";
@@ -85,12 +85,12 @@ pub enum Operation {
     ActivateDevice(String),
     Profile { uuid: String, field: &'static str },
     Bluetooth(&'static str, String),
-    Volume,
     Mute,
     Output,
 }
 #[derive(Clone, Debug)]
 pub enum Action {
+    Volume(u16),
     Caption,
     Connected {
         iface: String,
