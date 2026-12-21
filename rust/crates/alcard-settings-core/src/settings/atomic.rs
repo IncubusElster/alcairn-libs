@@ -43,6 +43,11 @@ pub enum UpdateAction {
     Install,
     InstallAndReboot,
     Channel,
+    Finalize,
+    CancelStage,
+    Transport,
+    History,
+    Release,
 }
 
 impl UpdateAction {
@@ -56,6 +61,11 @@ impl UpdateAction {
         let proxy = zbus::block_on(proxy()).map_err(io::Error::other)?;
         let channel = format!("--channel={value}");
         let args = match self {
+            Self::Finalize => vec!["finalize-deployment", value, "--allow-unlocked"],
+            Self::CancelStage => vec!["cancel", value],
+            Self::Transport => vec!["rebase", "--disallow-downgrade", value],
+            Self::History => vec!["system-update", "--releases"],
+            Self::Release => vec!["deploy", value],
             Self::Channel => vec!["system-update", &channel],
             Self::Check => vec!["system-update", "--check"],
             Self::Install => vec!["system-update"],
@@ -77,7 +87,9 @@ impl UpdateAction {
                     return Err(io::Error::other(tr(locale, reason)));
                 }
                 if exit == 0 {
-                    return Ok(if self == Self::Check {
+                    return Ok(if matches!(self, Self::CancelStage | Self::History) {
+                        "action.done"
+                    } else if self == Self::Check {
                         "s.os_checked"
                     } else if self == Self::InstallAndReboot {
                         "s.os_rebooting"
@@ -111,7 +123,17 @@ impl UpdateAction {
             let events = &state["events"];
             let phase = events["phase"].as_str();
             let transfer = &events["transfer"];
-            if self == Self::Check && stopped.is_none() {
+            if matches!(
+                self,
+                Self::Check
+                    | Self::History
+                    | Self::Release
+                    | Self::Install
+                    | Self::InstallAndReboot
+                    | Self::Channel
+                    | Self::Transport
+            ) && stopped.is_none()
+            {
                 let activity = (
                     phase.map(str::to_owned),
                     events["task"]["mode"].as_str().map(str::to_owned),
@@ -289,9 +311,63 @@ fn channel_rows(status: &Value) -> io::Result<Vec<Row>> {
             Action::Caption,
         ),
     ];
+    if status["recovery_required"] == true || status["state"] == "recovery-required" {
+        rows.push(row("s.os_recovery", "", Action::Caption));
+        return Ok(rows);
+    }
     if busy(status) || pending(status).is_some() {
         rows.push(row("s.os_busy", "…", Action::Caption));
         return Ok(rows);
+    }
+    if let Some(channel) = current {
+        let entry = &status["target"]["channels"][channel];
+        if let (Some(remote), Some(branch), Some(image)) = (
+            status["target"]["remote"].as_str(),
+            entry["branch"].as_str(),
+            entry["image"].as_str(),
+        ) {
+            let native = format!("{remote}:{branch}");
+            let registry = format!("{native}@{image}");
+            let oci = origin == registry;
+            if oci || origin == native {
+                rows.push(row(
+                    "s.os_transport",
+                    if oci { "OSTree" } else { "OCI" },
+                    Action::Confirm(
+                        Operation::Atomic(UpdateAction::Transport),
+                        if oci { native } else { registry },
+                    ),
+                ));
+            }
+            if oci {
+                rows.push(row(
+                    "s.os_history",
+                    "",
+                    Action::Apply(Operation::Atomic(UpdateAction::History), String::new()),
+                ));
+                if let Some(releases) = status["releases"].as_array() {
+                    for item in releases {
+                        if let Some(v) = item["version"].as_str().filter(|v| {
+                            v.len() <= 64
+                                && v.as_bytes().first().is_some_and(u8::is_ascii_digit)
+                                && v.bytes()
+                                    .all(|b| b.is_ascii_alphanumeric() || b".-".contains(&b))
+                        }) {
+                            if deployment["version"] != v {
+                                rows.push(row(
+                                    "s.os_release",
+                                    v,
+                                    Action::Confirm(
+                                        Operation::Atomic(UpdateAction::Release),
+                                        v.into(),
+                                    ),
+                                ));
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     let mut channels: Vec<&str> = match status["target"]["channels"].as_object() {
         Some(declared) => declared.keys().map(String::as_str).collect(),
@@ -343,9 +419,14 @@ fn package_changes(changes: &Value, same_base: bool, layers: &[Value]) -> Vec<Ro
             if !same_base && !layers.iter().any(|n| n == name) {
                 return None;
             }
-            let old = versions.get(0)?.as_str();
-            let new = versions.get(1)?.as_str();
-            (old != new).then(|| {
+            fn version(v: &Value) -> Option<&str> {
+                v["version"]
+                    .as_str()
+                    .or_else(|| v.as_str()?.split_whitespace().next())
+            }
+            let old = version(versions.get(0)?);
+            let new = version(versions.get(1)?);
+            (versions[0] != versions[1]).then(|| {
                 super::inventory::read(
                     "",
                     format!("{name}  {} → {}", old.unwrap_or("—"), new.unwrap_or("—")),
@@ -375,6 +456,18 @@ fn rows_from_status(status: &Value) -> io::Result<Vec<Row>> {
     } else if status["reboot_required"] == true {
         rows.push(read("s.os_next", version("default").unwrap_or("—")));
     }
+    if status["recovery_required"] == true || status["state"] == "recovery-required" {
+        rows.push(read("s.os_recovery", ""));
+        for msg in status["recovery_diagnostics"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            rows.push(read("", msg));
+        }
+        return Ok(rows);
+    }
     if busy(status) {
         rows.push(read(
             "s.os_busy",
@@ -383,6 +476,21 @@ fn rows_from_status(status: &Value) -> io::Result<Vec<Row>> {
         return Ok(rows);
     }
     if pending(status).is_some() {
+        if let Some(commit) = status["prepared"]["commit"]
+            .as_str()
+            .filter(|v| v.len() == 64 && v.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            for (key, action) in [
+                ("s.os_finalize", UpdateAction::Finalize),
+                ("s.os_cancel_stage", UpdateAction::CancelStage),
+            ] {
+                rows.push(row(
+                    key,
+                    "",
+                    Action::Confirm(Operation::Atomic(action), commit.into()),
+                ));
+            }
+        }
         return Ok(rows);
     }
     let op = |action| Operation::Atomic(action);
@@ -405,7 +513,13 @@ fn rows_from_status(status: &Value) -> io::Result<Vec<Row>> {
             .and_then(|d| d["packages"].as_array())
             .map(Vec::as_slice)
             .unwrap_or_default();
-        let packages = package_changes(&available["packages"], same_base, layers);
+        if let Some(message) = available["layer_error"].as_str() {
+            rows.push(read("s.os_layer_error", message));
+        }
+        let changes = available
+            .get("package_details")
+            .unwrap_or(&available["packages"]);
+        let packages = package_changes(changes, same_base, layers);
         if !packages.is_empty() {
             rows.push(row("s.os_apk_changes", "", Action::Caption));
             rows.extend(packages);

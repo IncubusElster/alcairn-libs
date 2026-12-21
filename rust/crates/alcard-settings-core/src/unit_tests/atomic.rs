@@ -177,3 +177,40 @@ fn prepared_staged_and_external_lock_suppress_mutations() {
             .push(json!({"staged":true,"version":"new"}));
     }
 }
+
+#[test]
+fn prepared_actions_and_recovery_are_mutually_exclusive() {
+    let mut state = json!({"deployments":[{"default":true,"booted":true,"version":"old"}],
+        "prepared":{"version":"new","locked":true,"commit":"a".repeat(64)}});
+    let rows = rows_from_status(&state).unwrap();
+    assert!(rows.iter().any(|r| r.key == "s.os_finalize"));
+    assert!(rows.iter().any(|r| r.key == "s.os_cancel_stage"));
+    state["recovery_required"] = true.into();
+    let rows = rows_from_status(&state).unwrap();
+    assert!(rows.iter().any(|r| r.key == "s.os_recovery"));
+    assert!(rows.iter().all(|r| matches!(r.action, Action::Read)));
+}
+
+#[test]
+fn package_versions_do_not_expose_artifact_checksums() {
+    for changes in [
+        json!({"tool":["1 x86_64 Q1abc","2 x86_64 Q1def"]}),
+        json!({"tool":[{"version":"1","checksum":"Q1abc"},{"version":"2","checksum":"Q1def"}]}),
+    ] {
+        let rows = package_changes(&changes, true, &[]);
+        assert_eq!(rows[0].value, "tool  1 → 2");
+    }
+}
+
+#[test]
+fn signed_history_and_alternate_transport_for_current_channel() {
+    let s = json!({"channel":"dev","target":{"remote":"test","channels":{"dev":{"branch":"branch","image":"registry:example.org/test:dev"}}},
+        "releases":[{"version":"3.25.1-rc1"}],"deployments":[{"default":true,"origin":"test:branch@registry:example.org/test:dev"}]});
+    let rows = channel_rows(&s).unwrap();
+    assert!(rows
+        .iter()
+        .any(|r| r.key == "s.os_transport" && r.value == "OSTree"));
+    assert!(rows
+        .iter()
+        .any(|r| r.key == "s.os_release" && r.value == "3.25.1-rc1"));
+}
