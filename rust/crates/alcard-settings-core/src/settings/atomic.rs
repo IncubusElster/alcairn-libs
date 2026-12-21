@@ -230,6 +230,22 @@ pub(super) fn channels() -> io::Result<Vec<Row>> {
     channel_rows(&status()?)
 }
 
+fn busy(status: &Value) -> bool {
+    status["transaction"].is_object()
+        || matches!(status["state"].as_str(), Some("busy" | "unknown"))
+}
+
+fn pending(status: &Value) -> Option<&Value> {
+    if status["prepared"].is_object() {
+        Some(&status["prepared"])
+    } else {
+        status["deployments"]
+            .as_array()?
+            .iter()
+            .find(|d| d["staged"] == true)
+    }
+}
+
 fn channel_rows(status: &Value) -> io::Result<Vec<Row>> {
     use super::inventory::row;
     let deployment = status["deployments"]
@@ -273,7 +289,7 @@ fn channel_rows(status: &Value) -> io::Result<Vec<Row>> {
             Action::Caption,
         ),
     ];
-    if status["transaction"].is_object() {
+    if busy(status) || pending(status).is_some() {
         rows.push(row("s.os_busy", "…", Action::Caption));
         return Ok(rows);
     }
@@ -354,14 +370,19 @@ fn rows_from_status(status: &Value) -> io::Result<Vec<Row>> {
     if let Some(name) = status["target"]["name"].as_str() {
         rows.push(read("s.os_target", name));
     }
-    if status["reboot_required"] == true {
+    if let Some(next) = pending(status) {
+        rows.push(read("s.os_next", next["version"].as_str().unwrap_or("—")));
+    } else if status["reboot_required"] == true {
         rows.push(read("s.os_next", version("default").unwrap_or("—")));
     }
-    if let Some(t) = status["transaction"].as_object() {
+    if busy(status) {
         rows.push(read(
             "s.os_busy",
-            t.get("phase").and_then(Value::as_str).unwrap_or("…"),
+            status["transaction"]["phase"].as_str().unwrap_or("…"),
         ));
+        return Ok(rows);
+    }
+    if pending(status).is_some() {
         return Ok(rows);
     }
     let op = |action| Operation::Atomic(action);

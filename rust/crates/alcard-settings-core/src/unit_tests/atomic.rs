@@ -148,3 +148,32 @@ fn cold_metadata_reports_received_bytes_without_guessing_the_total() {
     );
     assert_eq!(transfer_percent(indexes, &transfer), None);
 }
+
+#[test]
+fn prepared_staged_and_external_lock_suppress_mutations() {
+    let mut state =
+        json!({"state":"busy","deployments":[{"default":true,"booted":true,"version":"old"}]});
+    assert!(rows_from_status(&state)
+        .unwrap()
+        .iter()
+        .any(|r| r.key == "s.os_busy"));
+    assert!(channel_rows(&state)
+        .unwrap()
+        .iter()
+        .any(|r| r.key == "s.os_busy"));
+    state["state"] = json!("idle");
+    state["reboot_required"] = json!(true);
+    state["prepared"] = json!({"version":"new","locked":true});
+    for _ in 0..2 {
+        let rows = rows_from_status(&state).unwrap();
+        assert!(rows.iter().any(|r| r.value == "new"));
+        assert!(!rows
+            .iter()
+            .any(|r| r.key == "s.os_later" || r.key == "s.os_reboot"));
+        state["prepared"] = Value::Null;
+        state["deployments"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"staged":true,"version":"new"}));
+    }
+}
