@@ -149,6 +149,11 @@ impl Operation {
             command.args(action.args());
             return Ok(Some(command));
         }
+        // Display adjustment belongs to login1's active session. Never
+        // offer pkexec or doas as a fallback for a denied session.
+        if matches!(self, Self::System("brightness")) {
+            return Ok(None);
+        }
         if let Self::System(key) = self {
             let mut command = authorize("/usr/sbin/alcard-setupd");
             command.args(["--setting", key, value]);
@@ -243,6 +248,7 @@ impl Operation {
                         .unwrap_or(alcard_l10n::Locale::En),
                 )?;
             }
+            Self::System("brightness") => super::adjustment::set_brightness(value)?,
             Self::System(_) | Self::Boot(_) | Self::Reboot => return Err(invalid()),
         }
         Ok(())

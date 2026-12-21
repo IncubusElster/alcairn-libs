@@ -53,3 +53,41 @@ fn backlight_steps_keep_a_visible_minimum() {
         assert_eq!(Adjustment::next_brightness(start, up), end);
     }
 }
+
+#[test]
+fn brightness_uses_the_desktop_session_without_admin_authorization() {
+    use crate::settings::Operation;
+    let op = Operation::System("brightness");
+    assert!(op.graphical_command("70").unwrap().is_none());
+    assert!(op.terminal_command("70").unwrap().is_none());
+    let protected = Operation::System("language")
+        .graphical_command("ru")
+        .unwrap()
+        .unwrap();
+    assert_eq!(protected.get_program(), "/usr/bin/pkexec");
+}
+
+#[test]
+fn backlight_units_and_limits() {
+    assert_eq!(
+        backlight_target("backlight,backlight,75,75%,100", 70).unwrap(),
+        ("backlight", 70)
+    );
+    assert_eq!(
+        backlight_target("intel_backlight,backlight,20,8%,255\n", 50)
+            .unwrap()
+            .1,
+        128
+    );
+    assert_eq!(backlight_target("dev:1,backlight,2,25%,8", 5).unwrap().1, 1);
+    for input in [
+        "kbd,leds,0,0%,100",
+        "bad/name,backlight,1,1%,100",
+        "b,backlight,0,0%,0",
+    ] {
+        assert!(backlight_target(input, 50).is_err());
+    }
+    for percent in [0, 4, 101] {
+        assert!(backlight_target("backlight,backlight,75,75%,100", percent).is_err());
+    }
+}

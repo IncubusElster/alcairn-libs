@@ -23,6 +23,75 @@ pub(super) fn brightness() -> io::Result<u32> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidData, "Invalid backlight percentage"))
 }
 
+fn backlight_target(info: &str, percent: u32) -> io::Result<(&str, u32)> {
+    let invalid = || io::Error::new(io::ErrorKind::InvalidData, "Invalid backlight");
+    let mut fields = info.trim().split(',');
+    let name = fields.next().ok_or_else(invalid)?;
+    if !(5..=100).contains(&percent)
+        || name.is_empty()
+        || name.len() > 255
+        || matches!(name, "." | "..")
+        || !name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._:-".contains(&b))
+        || fields.next() != Some("backlight")
+    {
+        return Err(invalid());
+    }
+    let max = fields
+        .nth(2)
+        .and_then(|n| n.parse::<u32>().ok())
+        .filter(|v| *v > 0 && fields.next().is_none())
+        .ok_or_else(invalid)?;
+    let value = ((u64::from(percent) * u64::from(max) + 50) / 100).max(1);
+    Ok((name, value as u32))
+}
+
+pub(super) fn set_brightness(value: &str) -> io::Result<()> {
+    let percent = value.parse::<u32>().map_err(io::Error::other)?;
+    let data = output("/usr/bin/brightnessctl", &["-c", "backlight", "-m", "info"])?;
+    let (name, raw) = backlight_target(&data, percent)?;
+    zbus::block_on(async {
+        const LOGIN: &str = "org.freedesktop.login1";
+        let conn = zbus::connection::Builder::system()
+            .method_timeout(std::time::Duration::from_secs(4))
+            .build()
+            .await?;
+        let manager = zbus::Proxy::new(
+            &conn,
+            LOGIN,
+            "/org/freedesktop/login1",
+            "org.freedesktop.login1.Manager",
+        )
+        .await?;
+        let path: zbus::OwnedObjectPath = manager
+            .call("GetSessionByPID", &(std::process::id(),))
+            .await?;
+        let session = zbus::Proxy::new(
+            &conn,
+            LOGIN,
+            path.as_str(),
+            "org.freedesktop.login1.Session",
+        )
+        .await?;
+        let (uid, _): (u32, zbus::OwnedObjectPath) = session.get_property("User").await?;
+        let (seat, _): (String, zbus::OwnedObjectPath) = session.get_property("Seat").await?;
+        // SAFETY: getuid has no arguments or memory preconditions.
+        if uid != unsafe { libc::getuid() }
+            || seat.is_empty()
+            || session.get_property::<bool>("Remote").await?
+            || session.get_property::<bool>("LockedHint").await?
+            || !session.get_property::<bool>("Active").await?
+        {
+            return Err(zbus::Error::Failure("Active local session required".into()));
+        }
+        session
+            .call::<_, _, ()>("SetBrightness", &("backlight", name, raw))
+            .await
+    })
+    .map_err(io::Error::other)
+}
+
 impl Adjustment {
     pub fn seconds(self) -> bool {
         matches!(self, Self::Lock | Self::ScreenOff)
@@ -38,7 +107,7 @@ impl Adjustment {
         }
     }
 
-    // Keep the panel readable even when the next step requires authorization.
+    // Keep the panel readable when dimming.
     pub fn next_brightness(value: u32, up: bool) -> u32 {
         if up {
             (value + 5).min(100)
